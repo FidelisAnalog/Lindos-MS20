@@ -1,0 +1,9 @@
+{
+  "name": "lindos-ms20",
+  "private": true,
+  "description": "Browser control panel for the Lindos MiniSonic MS20 over Web Serial. No dependencies.",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test test/*.test.js"
+  }
+}

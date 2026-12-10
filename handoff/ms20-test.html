@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MS20 serial test</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1b1b; --bg:#fafafa; --mute:#5c5c5c; --line:#cfcfcf; --panel:#ffffff; --accent:#0b5cad; --ok:#1a7f37; --bad:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e9e9e9; --bg:#161616; --mute:#a3a3a3; --line:#3a3a3a; --panel:#1f1f1f; --accent:#6cb0ff; --ok:#5fd17f; --bad:#ff8a7a; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px 48px; font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width:860px; margin:0 auto; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  h2 { font-size:1.1rem; margin:28px 0 8px; }
+  p { margin:8px 0; }
+  .lead { color:var(--mute); }
+  ol.steps { padding-left:22px; margin:12px 0 4px; }
+  ol.steps li { margin:4px 0; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin:14px 0; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  button { font:inherit; padding:9px 16px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  @media (prefers-color-scheme: dark) { button.primary { color:#0b1b2b; } }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  label { display:inline-flex; gap:6px; align-items:center; }
+  input[type=text], select { font:inherit; padding:7px 9px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--fg); }
+  input[type=text].wide { flex:1 1 260px; min-width:0; }
+  #status { font-weight:600; margin:10px 0 2px; }
+  #status.ok { color:var(--ok); } #status.bad { color:var(--bad); }
+  #detail { color:var(--mute); min-height:1.5em; }
+  progress { width:100%; height:14px; margin-top:8px; }
+  #logview { font:12px/1.45 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; white-space:pre; overflow:auto; height:300px; margin:0; padding:10px; border:1px solid var(--line); border-radius:6px; background:var(--panel); }
+  #unsupported { border-color:var(--bad); color:var(--bad); font-weight:600; }
+  details summary { cursor:pointer; font-weight:600; }
+  .small { font-size:.88rem; color:var(--mute); }
+</style>
+</head>
+<body>
+<main>
+  <h1>MS20 serial test</h1>
+  <p class="lead">Sends a fixed set of commands to a Lindos MiniSonic MS20 over its serial port and records everything the unit sends back. Nothing is uploaded. The record stays on this computer until you save it.</p>
+
+  <div id="unsupported" class="panel" hidden>This browser cannot use serial ports. Open this page in Chrome or Edge on a Windows PC or a Mac.</div>
+
+  <ol class="steps">
+    <li>Close Lin4Win if it is running, so the serial port is free.</li>
+    <li>Connect the serial lead and USB adapter and switch the MS20 on.</li>
+    <li>Plug the MS20's output lead into its own input (loopback). Nothing else should be connected to its audio sockets.</li>
+    <li>Click <b>Connect</b> and choose the adapter's port.</li>
+    <li>Click <b>Run test</b> and leave it alone until it says Finished. It takes about five minutes. The unit's output will change frequency and level while it runs, and its settings are put back at the end.</li>
+    <li>Click <b>Save log</b> and send the saved file back.</li>
+  </ol>
+
+  <div class="panel">
+    <div class="row">
+      <button id="btnConnect" class="primary">Connect</button>
+      <button id="btnRun" disabled>Run test</button>
+      <button id="btnStop" disabled>Stop</button>
+      <button id="btnSave" disabled>Save log</button>
+    </div>
+    <p class="row" style="margin-top:12px">
+      <label><input type="checkbox" id="chkLoop" checked> The output lead is plugged into the input (loopback). Untick only to run without the lead.</label>
+    </p>
+    <p class="row">
+      <label for="txtNotes">Notes (optional):</label>
+      <input type="text" id="txtNotes" class="wide" placeholder="Anything worth knowing, e.g. what the unit's display shows">
+    </p>
+    <div id="status">Not connected.</div>
+    <div id="detail"></div>
+    <progress id="prog" value="0" max="100" hidden></progress>
+  </div>
+
+  <h2>Log</h2>
+  <pre id="logview" aria-live="off"></pre>
+  <p class="small" id="counts"></p>
+
+  <details class="panel" id="manual">
+    <summary>Manual send</summary>
+    <p class="small">For trying a single command by hand. Text is sent as typed, then the hex bytes, then a carriage return if ticked. Example: text <code>FC</code>, hex <code>64</code> sets 1 kHz.</p>
+    <div class="row">
+      <label>Baud
+        <select id="selBaud"></select>
+      </label>
+      <label><input type="checkbox" id="chkDtr" checked> DTR</label>
+      <label><input type="checkbox" id="chkRts" checked> RTS</label>
+      <button id="btnOpen" disabled>Open port</button>
+      <button id="btnClose" disabled>Close port</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="txtText" placeholder="Text, e.g. FN11" size="14">
+      <input type="text" id="txtHex" placeholder="Hex bytes, e.g. 64" size="14">
+      <label><input type="checkbox" id="chkCr" checked> CR</label>
+      <button id="btnSend" disabled>Send</button>
+    </div>
+  </details>
+
+  <p class="small">Page version 2.</p>
+</main>
+
+<script>
+'use strict';
+(function () {
+
+  var PAGE_VERSION = 2;
+  var CR = 0x0D;
+  // Lin4WinXP was observed sending roughly one byte every 32 ms. Commands here are paced the same way.
+  var CHAR_GAP_MS = 30;
+  var BAUDS = [9600, 19200, 38400, 57600, 115200, 4800, 2400, 1200, 600, 300, 150];
+  var LINE_STATES = [[true, true], [true, false], [false, true], [false, false]];
+
+  function $(id) { return document.getElementById(id); }
+
+  var ui = {
+    connect: $('btnConnect'), run: $('btnRun'), stop: $('btnStop'), save: $('btnSave'),
+    status: $('status'), detail: $('detail'), prog: $('prog'), logview: $('logview'), counts: $('counts'),
+    loop: $('chkLoop'), notes: $('txtNotes'),
+    selBaud: $('selBaud'), dtr: $('chkDtr'), rts: $('chkRts'), open: $('btnOpen'), close: $('btnClose'),
+    text: $('txtText'), hex: $('txtHex'), cr: $('chkCr'), send: $('btnSend')
+  };
+
+  var logLines = [];
+  var t0 = performance.now();
+  var port = null;
+  var portOpen = false;
+  var reader = null;
+  var readLoopDone = null;
+  var keepReading = false;
+  var rxAll = [];
+  var rxCount = 0, txCount = 0;
+  var running = false;
+  var stopRequested = false;
+  var lastKeepAlive = 0;
+  var found = null;
+  var viewTimer = null;
+
+  // ---------- log ----------
+  function ts() { return ((performance.now() - t0) / 1000).toFixed(3).padStart(10, ' '); }
+  function hexOf(bytes) {
+    var s = [];
+    for (var i = 0; i < bytes.length; i++) s.push((bytes[i] < 16 ? '0' : '') + bytes[i].toString(16).toUpperCase());
+    return s.join(' ');
+  }
+  function asciiOf(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += (bytes[i] >= 32 && bytes[i] < 127) ? String.fromCharCode(bytes[i]) : '.';
+    return s;
+  }
+  function textOf(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) if (bytes[i] >= 32 && bytes[i] < 127) s += String.fromCharCode(bytes[i]);
+    return s.trim();
+  }
+  function identityOf(bytes) {
+    var line = [];
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] === CR) { if (line.length) break; else continue; }
+      line.push(bytes[i]);
+    }
+    return textOf(line);
+  }
+  function addLine(s) {
+    logLines.push(s);
+    if (!viewTimer) viewTimer = setTimeout(refreshView, 200);
+  }
+  function refreshView() {
+    viewTimer = null;
+    var tail = logLines.slice(-250).join('\n');
+    ui.logview.textContent = tail;
+    ui.logview.scrollTop = ui.logview.scrollHeight;
+    ui.counts.textContent = 'Sent ' + txCount + ' bytes, received ' + rxCount + ' bytes, ' + logLines.length + ' log lines.';
+  }
+  function mark(text) { addLine(ts() + ' -- ' + text); }
+  function header(text) { addLine('# ' + text); }
+
+  function setStatus(text, cls) { ui.status.textContent = text; ui.status.className = cls || ''; }
+  function setDetail(text) { ui.detail.textContent = text || ''; }
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function bytesOf(str) { var a = []; for (var i = 0; i < str.length; i++) a.push(str.charCodeAt(i) & 0xFF); return a; }
+
+  // ---------- port ----------
+  async function openPort(baud, dtr, rts) {
+    await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none', bufferSize: 65536 });
+    portOpen = true;
+    mark('OPEN ' + baud + ' baud 8N1, DTR=' + (dtr ? 1 : 0) + ' RTS=' + (rts ? 1 : 0));
+    try { await port.setSignals({ dataTerminalReady: dtr, requestToSend: rts }); }
+    catch (e) { mark('setSignals failed: ' + e.name + ': ' + e.message); }
+    keepReading = true;
+    readLoopDone = readLoop();
+    await sleep(120);
+    await logSignals();
+  }
+
+  async function logSignals() {
+    try {
+      var s = await port.getSignals();
+      mark('LINES from unit: CTS=' + (s.clearToSend ? 1 : 0) + ' DSR=' + (s.dataSetReady ? 1 : 0) + ' DCD=' + (s.dataCarrierDetect ? 1 : 0) + ' RI=' + (s.ringIndicator ? 1 : 0));
+    } catch (e) { mark('getSignals failed: ' + e.name + ': ' + e.message); }
+  }
+
+  async function closePort() {
+    if (!portOpen) return;
+    keepReading = false;
+    try { if (reader) await reader.cancel(); } catch (e) {}
+    try { await readLoopDone; } catch (e) {}
+    try { await port.close(); } catch (e) { mark('close failed: ' + e.name + ': ' + e.message); }
+    portOpen = false;
+    mark('CLOSE');
+  }
+
+  async function readLoop() {
+    var errors = 0;
+    while (port.readable && keepReading) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) {
+          var r = await reader.read();
+          if (r.done) break;
+          if (r.value && r.value.length) onRx(r.value);
+        }
+      } catch (e) {
+        errors++;
+        mark('read error: ' + e.name + ': ' + e.message);
+        if (errors > 40) { mark('too many read errors, reading stopped for this open'); keepReading = false; }
+        await sleep(5);
+      } finally {
+        try { reader.releaseLock(); } catch (e) {}
+        reader = null;
+      }
+    }
+  }
+
+  function onRx(value) {
+    rxCount += value.length;
+    for (var i = 0; i < value.length; i++) rxAll.push(value[i]);
+    addLine(ts() + ' RX ' + hexOf(value) + ' | ' + asciiOf(value));
+  }
+
+  async function send(bytes, note, gap) {
+    if (gap === undefined) gap = CHAR_GAP_MS;
+    addLine(ts() + ' TX ' + hexOf(bytes) + ' | ' + asciiOf(bytes) + (note ? '   ; ' + note : ''));
+    var w = port.writable.getWriter();
+    try {
+      if (gap <= 0) { await w.write(new Uint8Array(bytes)); txCount += bytes.length; return; }
+      for (var i = 0; i < bytes.length; i++) {
+        await w.write(new Uint8Array([bytes[i]]));
+        txCount++;
+        if (gap > 0) await sleep(gap);
+      }
+    } finally { w.releaseLock(); }
+  }
+
+  // text + raw argument bytes + CR
+  function cmd(text, args, note) {
+    var b = bytesOf(text).concat(args || []);
+    b.push(CR);
+    return send(b, note);
+  }
+
+  async function collect(ms) {
+    var start = rxAll.length;
+    await sleep(ms);
+    return rxAll.slice(start);
+  }
+
+  // wait for a reply: ends when a CR has arrived, or after quietMs with no new bytes once something has come, or at maxMs
+  async function collectReply(start, maxMs, quietMs) {
+    var began = performance.now(), lastLen = rxAll.length, lastChange = performance.now();
+    for (;;) {
+      await sleep(10);
+      var nowT = performance.now();
+      if (rxAll.length !== lastLen) { lastLen = rxAll.length; lastChange = nowT; }
+      var got = rxAll.length - start;
+      if (got > 0 && rxAll[rxAll.length - 1] === CR && nowT - lastChange > 40) break;
+      if (got > 0 && nowT - lastChange > quietMs) break;
+      if (nowT - began > maxMs) break;
+    }
+    return rxAll.slice(start);
+  }
+
+  function looksLikeIdentity(bytes) {
+    return /\d{2,6}\s+[A-Za-z]\s?\d+(\.\d+)?/.test(asciiOf(bytes));
+  }
+
+  function checkStop() { if (stopRequested) { var e = new Error('stopped'); e.stopped = true; throw e; } }
+
+  async function keepAlive() {
+    if (performance.now() - lastKeepAlive > 9000) {
+      lastKeepAlive = performance.now();
+      await cmd('RT', [], 'reset power-down timeout (Lin4WinXP sends this every 10 s)');
+    }
+  }
+
+  // ---------- test phases ----------
+  async function probeOnce(baud, dtr, rts, useBreak, probeBytes, note) {
+    await openPort(baud, dtr, rts);
+    var pre = await collect(250);
+    if (pre.length > 20) {
+      mark('unit was already sending data (' + pre.length + ' bytes in 250 ms); sending D0 to stop a stream');
+      await cmd('D0', [], 'stop continuous stream');
+      await collect(300);
+    }
+    if (useBreak) {
+      try {
+        await port.setSignals({ 'break': true }); mark('BREAK on');
+        await sleep(200);
+        await port.setSignals({ 'break': false }); mark('BREAK off');
+        await sleep(250);
+      } catch (e) { mark('break failed: ' + e.name + ': ' + e.message); }
+    }
+    var start = rxAll.length;
+    await send(probeBytes, note);
+    var reply = await collectReply(start, 700, 150);
+    var ok = looksLikeIdentity(reply);
+    mark('probe result: ' + (ok ? 'IDENTITY "' + identityOf(reply) + '"' : (reply.length ? 'reply not recognised (' + reply.length + ' bytes)' : 'no reply')));
+    return { ok: ok, reply: reply };
+  }
+
+  var LIN4WIN_PROBE = [CR].concat(bytesOf('2ID?'), [CR]);
+
+  async function contactSweep() {
+    mark('PHASE contact sweep');
+    for (var pass = 0; pass < 2; pass++) {
+      var useBreak = pass === 1;
+      if (useBreak) mark('no contact without BREAK; repeating the sweep with a BREAK before each probe');
+      for (var b = 0; b < BAUDS.length; b++) {
+        for (var l = 0; l < LINE_STATES.length; l++) {
+          checkStop();
+          var baud = BAUDS[b], dtr = LINE_STATES[l][0], rts = LINE_STATES[l][1];
+          setDetail('Looking for the unit: ' + baud + ' baud, DTR ' + (dtr ? 'on' : 'off') + ', RTS ' + (rts ? 'on' : 'off') + (useBreak ? ', with BREAK' : ''));
+          var r = await probeOnce(baud, dtr, rts, useBreak, LIN4WIN_PROBE, 'probe exactly as Lin4WinXP sends it');
+          await closePort();
+          if (r.ok) return { baud: baud, dtr: dtr, rts: rts, useBreak: useBreak, identity: identityOf(r.reply) };
+        }
+      }
+    }
+    return null;
+  }
+
+  // ---------- frames (layout found from the first run) ----------
+  // 8 bytes: sync (FC + type), left reading (2), right reading (2), three bytes that depend on the type.
+  function lastFrame(bytes, type) {
+    var sync = 0xFC + type;
+    for (var i = bytes.length - 8; i >= 0; i--) if (bytes[i] === sync) return bytes.slice(i, i + 8);
+    return null;
+  }
+  function reading(f, i) { return f[i] + f[i + 1] / 256 - 100; }
+  function fmt(x) { return (x === null || x === undefined) ? '?' : x.toFixed(2); }
+  function hex2(b) { return (b < 16 ? '0' : '') + b.toString(16).toUpperCase(); }
+
+  async function singleFrame(type, note) {
+    var s = rxAll.length;
+    await cmd('D' + type, [], note || ('single data frame type ' + type));
+    await collectReply(s, 900, 150);
+    return lastFrame(rxAll.slice(s), type);
+  }
+
+  async function query(text, note, maxMs) {
+    var s = rxAll.length;
+    await cmd(text, [], note);
+    return await collectReply(s, maxMs || 1800, 350);
+  }
+
+  // ---------- contact ----------
+  async function contactKnown() {
+    mark('PHASE contact at 9600 baud, DTR and RTS on (the settings the first run found)');
+    for (var k = 0; k < 3; k++) {
+      checkStop();
+      setDetail('Looking for the unit at 9600 baud');
+      var r = await probeOnce(9600, true, true, false, LIN4WIN_PROBE, 'probe exactly as Lin4WinXP sends it');
+      if (r.ok) return { baud: 9600, dtr: true, rts: true, useBreak: false, identity: identityOf(r.reply) };
+      await closePort();
+    }
+    mark('no answer at 9600 baud; falling back to the full sweep');
+    return null;
+  }
+
+  // ---------- initial state and restore ----------
+  var initial = null;
+
+  async function readInitial() {
+    mark('PHASE initial state');
+    setDetail('Recording how the unit is set before changing anything');
+    await cmd('D0', [], 'single frame, stops any stream');
+    await collect(400);
+    var f0 = await singleFrame(0), f1 = await singleFrame(1), f2 = await singleFrame(2);
+    await singleFrame(3);
+    if (f0 && f1 && f2) {
+      initial = { fc: f1[5], ll: f1[6], lr: f1[7], mode: f0[7], ref0: f2[5], ref1: f2[6], range: f2[7] };
+      mark('INITIAL frequency code ' + initial.fc + ', left level code ' + initial.ll + ', right level code ' + initial.lr +
+        ', mode byte 0x' + hex2(initial.mode) + ', range code ' + initial.range + ', reference bytes ' + hex2(initial.ref0) + ' ' + hex2(initial.ref1));
+    } else {
+      initial = null;
+      mark('INITIAL state could not be read');
+    }
+  }
+
+  async function restore() {
+    mark('PHASE restore');
+    await cmd('RL0', [], 'absolute reading');
+    await cmd('AR', [], 'autorange on');
+    await cmd('IC0', [], 'input channel both');
+    if (!initial) {
+      setDetail('Putting the unit back to 1 kHz, 0 dBu, Level');
+      mark('RESTORE initial state was not read; setting 1 kHz, 0 dBu, Level');
+      await cmd('FC', [100], 'frequency code 100 = 1 kHz');
+      await cmd('LC', [200], 'level code 200 = 0 dBu');
+      await cmd('FN11', [], 'function 1 Level, option 1');
+    } else {
+      setDetail('Putting the unit back the way it was found');
+      var fn = initial.mode & 0x0F;
+      if (fn === 6) { fn = 1; mark('RESTORE unit was in function 6 (sequence); leaving it in Level'); }
+      var fnText = 'FN' + fn + ((initial.mode & 0x10) ? '2' : '');
+      await cmd(fnText, [], 'function as found (mode byte 0x' + hex2(initial.mode) + ')');
+      if (initial.mode & 0x80) mark('RESTORE unit was in relative reading; left in absolute');
+      if (initial.fc === 0 && initial.ll === 0 && initial.lr === 0) {
+        await cmd('LC', [0], 'muted, as found');
+      } else if (initial.fc === CR || initial.ll === CR || initial.lr === CR) {
+        mark('RESTORE a code equal to 13 cannot be sent; setting 1 kHz, 0 dBu');
+        await cmd('FC', [100], 'frequency code 100 = 1 kHz');
+        await cmd('LC', [200], 'level code 200 = 0 dBu');
+      } else {
+        await cmd('LL', [initial.ll], 'left level code as found');
+        await cmd('LR', [initial.lr], 'right level code as found');
+        await cmd('FC', [initial.fc], 'frequency code as found');
+      }
+    }
+    await cmd('D0', [], 'single frame, stops the stream');
+    await collect(400);
+    await singleFrame(1, 'final settings frame');
+  }
+
+  // ---------- loopback check ----------
+  async function loopbackCheck() {
+    mark('PHASE loopback check');
+    setDetail('Checking that the output reaches the input');
+    await cmd('FN11', [], 'function 1 Level, option 1');
+    await cmd('RL0', [], 'absolute reading');
+    await cmd('AR', [], 'autorange on');
+    await cmd('IC0', [], 'input channel both');
+    await cmd('FC', [100], 'frequency code 100 = 1 kHz');
+    await cmd('LC', [200], 'level code 200 = 0 dBu, both channels');
+    await collect(1800);
+    var f = await singleFrame(0);
+    var rep = await query('L?', 'read level');
+    var l = f ? reading(f, 1) : null, r = f ? reading(f, 3) : null;
+    mark('LOOPBACK CHECK left reading ' + fmt(l) + ' dB, right reading ' + fmt(r) + ' dB, L? reply "' + textOf(rep) + '"');
+    if (!f) return 'unknown';
+    if (l < -30 && r < -30) return 'none';
+    if (l < -30 || r < -30) return 'one';
+    return 'both';
+  }
+
+  // ---------- step lists: [text, raw argument bytes, description, capture ms] ----------
+  var stepNo = 0;
+  var stepsTotal = 0;
+  var stepsDone = 0;
+
+  async function runSteps(title, list) {
+    mark('PHASE ' + title);
+    for (var i = 0; i < list.length; i++) {
+      checkStop(); await keepAlive();
+      var s = list[i];
+      stepNo++; stepsDone++;
+      setDetail(title + ': ' + s[2]);
+      ui.prog.value = 12 + 80 * (stepsDone / stepsTotal);
+      mark('STEP ' + stepNo + ': ' + s[2]);
+      if (s[0] !== null) await cmd(s[0], s[1], s[2]);
+      await collect(s[3] || 1300);
+    }
+  }
+
+  var LEVELS = [
+    ['LC', [200], 'level code 200 = 0 dBu, both channels'],
+    ['LC', [190], 'level code 190 = -5 dBu'],
+    ['LC', [180], 'level code 180 = -10 dBu'],
+    ['LC', [160], 'level code 160 = -20 dBu', 1600],
+    ['LC', [140], 'level code 140 = -30 dBu', 1600],
+    ['LC', [120], 'level code 120 = -40 dBu', 1600],
+    ['LC', [100], 'level code 100 = -50 dBu', 1600],
+    ['LC', [80], 'level code 80 = -60 dBu', 1600],
+    ['LC', [210], 'level code 210 = +5 dBu', 1600],
+    ['LC', [220], 'level code 220 = +10 dBu'],
+    ['LC', [201], 'level code 201 = +0.5 dBu'],
+    ['LC', [200], 'level code 200 = 0 dBu'],
+    ['LL', [180], 'left output only to code 180 = -10 dBu, right stays at 0 dBu'],
+    ['LR', [160], 'right output only to code 160 = -20 dBu, left stays at -10 dBu'],
+    ['LC', [200], 'level code 200 = 0 dBu, both channels']
+  ];
+
+  var FREQS = [
+    ['FC', [60], 'frequency code 60 = 100 Hz', 2200],
+    ['LF', [], 'slow frequency measurement flag, still 100 Hz', 2000],
+    ['FC', [40], 'frequency code 40 = 31.5 Hz', 3000],
+    ['FC', [32], 'frequency code 32 = 20 Hz', 3200],
+    ['LF', [], 'slow frequency measurement flag, still 20 Hz', 2500],
+    ['FC', [76], 'frequency code 76 = 250 Hz', 1800],
+    ['FC', [88], 'frequency code 88 = 500 Hz', 1600],
+    ['FC', [100], 'frequency code 100 = 1 kHz'],
+    ['FC', [101], 'frequency code 101 = 1/12 octave above 1 kHz'],
+    ['FC', [102], 'frequency code 102 = 2/12 octave above 1 kHz'],
+    ['FC', [103], 'frequency code 103 = 3/12 octave above 1 kHz'],
+    ['FC', [112], 'frequency code 112 = 2 kHz'],
+    ['FC', [128], 'frequency code 128 = 5 kHz'],
+    ['FC', [140], 'frequency code 140 = 10 kHz'],
+    ['FC', [152], 'frequency code 152 = 20 kHz'],
+    ['FC', [160], 'frequency code 160 = 31.5 kHz'],
+    ['FC', [164], 'frequency code 164 = 40 kHz'],
+    ['FC', [100], 'frequency code 100 = 1 kHz']
+  ];
+
+  var FUNCTIONS = [
+    ['FN1', [], 'function 1 Level, no option digit', 1700],
+    ['FN10', [], 'function 1 Level, option 0', 1700],
+    ['FN11', [], 'function 1 Level, option 1', 1700],
+    ['FN12', [], 'function 1 Level, option 2', 1700],
+    ['FN13', [], 'function 1 Level, option 3', 1700],
+    ['FN14', [], 'function 1 Level, option 4', 1700],
+    ['FN2', [], 'function 2 Noise, no option digit', 2200],
+    ['LC', [200], 'tone back on at 0 dBu while in Noise', 2200],
+    ['FN20', [], 'function 2 Noise, option 0', 1900],
+    ['FN21', [], 'function 2 Noise, option 1', 1900],
+    ['FN22', [], 'function 2 Noise, option 2', 1900],
+    ['FN23', [], 'function 2 Noise, option 3', 1900],
+    ['FN24', [], 'function 2 Noise, option 4', 1900],
+    ['LC', [200], 'tone on at 0 dBu, both channels', 1500],
+    ['FN3', [], 'function 3 Crosstalk, no option digit', 2200],
+    ['FN31', [], 'function 3 Crosstalk, option 1', 2200],
+    ['FN32', [], 'function 3 Crosstalk, option 2', 2200],
+    ['LC', [200], 'tone on at 0 dBu, both channels', 1500],
+    ['FN4', [], 'function 4 Distortion, no option digit', 2600],
+    ['FN40', [], 'function 4 Distortion, option 0', 2200],
+    ['FN41', [], 'function 4 Distortion, option 1', 2200],
+    ['FN42', [], 'function 4 Distortion, option 2', 2200],
+    ['FN43', [], 'function 4 Distortion, option 3', 2200],
+    ['LC', [200], 'tone on at 0 dBu, both channels', 1500],
+    ['FN5', [], 'function 5 PPM, no option digit', 1900],
+    ['FN50', [], 'function 5 PPM, option 0', 1700],
+    ['FN51', [], 'function 5 PPM, option 1', 1700],
+    ['FN52', [], 'function 5 PPM, option 2', 1700],
+    ['FN53', [], 'function 5 PPM, option 3', 1700],
+    ['FN54', [], 'function 5 PPM, option 4', 1700],
+    ['FN11', [], 'function 1 Level, option 1', 1500],
+    ['LC', [200], 'tone on at 0 dBu, both channels', 1500],
+    ['FN7', [], 'function 7 Frequency, sent from Level', 1900],
+    ['FN71', [], 'function 7 Frequency, option 1', 1900],
+    ['FN11', [], 'function 1 Level, option 1', 1500],
+    ['FN0', [], 'function 0 Phase, sent from Level', 1900],
+    ['FN01', [], 'function 0 Phase, option 1', 1900],
+    ['FN11', [], 'function 1 Level, option 1', 1500],
+    ['RL0', [], 'absolute reading'],
+    ['LC', [200], 'level code 200 = 0 dBu, both channels']
+  ];
+
+  var RELATIVE = [
+    ['NL', [], 'normalise at 0 dBu'],
+    ['LC', [180], 'level code 180 = -10 dBu while relative'],
+    ['RL0', [], 'back to absolute reading, still -10 dBu'],
+    ['RL', [], 'relative reading on again'],
+    ['LC', [200], 'level code 200 = 0 dBu while relative'],
+    ['RL0', [], 'back to absolute reading']
+  ];
+
+  var BURSTS = [
+    ['FN12', [], 'function 1 Level, option 2 (fast), tone on', 1200],
+    ['TB', [50], 'tone burst, argument byte 50, sent with the tone on', 1500],
+    ['TB', [200], 'tone burst, argument byte 200, sent from mute', 1500],
+    ['TB', [50], 'tone burst, argument byte 50, sent from mute', 1500],
+    ['TB', [100], 'tone burst, argument byte 100, sent from mute', 1500],
+    ['FC', [100], 'frequency code 100 = 1 kHz, tone back on', 1200],
+    ['FN11', [], 'function 1 Level, option 1', 1200]
+  ];
+
+  var RANGES = [
+    ['AR', [], 'autorange on, 0 dBu in'],
+    ['RN', [100], 'range code 100 = 0 dB, first time'],
+    ['RN', [100], 'range code 100 = 0 dB, second time'],
+    ['RN', [110], 'range code 110 = +10 dB'],
+    ['RN', [120], 'range code 120 = +20 dB'],
+    ['RN', [90], 'range code 90 = -10 dB, 0 dBu in'],
+    ['RN', [80], 'range code 80 = -20 dB, 0 dBu in'],
+    ['AR', [], 'autorange on']
+  ];
+
+  var CHANNELS = [
+    ['LL', [190], 'left output code 190 = -5 dBu'],
+    ['LR', [170], 'right output code 170 = -15 dBu'],
+    ['IC1', [], 'input channel 1'],
+    ['IC2', [], 'input channel 2'],
+    ['IC0', [], 'input channel 0 (both)'],
+    ['LC', [200], 'level code 200 = 0 dBu, both channels']
+  ];
+
+  async function queriesWithStream() {
+    mark('PHASE queries sent while the stream is running, 1 kHz at 0 dBu');
+    setDetail('Sending queries while the stream is running');
+    var qs = ['L?', 'F?', 'P?', 'R?', 'O?'];
+    for (var i = 0; i < qs.length; i++) {
+      checkStop(); await keepAlive();
+      mark('QUERY ' + qs[i] + ' with the stream on');
+      await cmd(qs[i], [], 'query during stream');
+      await collect(1000);
+    }
+  }
+
+  async function queriesStreamOff() {
+    mark('PHASE queries with the stream off');
+    setDetail('Reading values one at a time');
+    await cmd('D0', [], 'single frame, stops the stream');
+    await collect(400);
+    var qs = [['L?', 'level'], ['F?', 'frequency'], ['P?', 'phase'], ['R?', 'range'], ['O?', 'reference level']];
+    mark('SET 1 kHz at 0 dBu');
+    for (var i = 0; i < qs.length; i++) { checkStop(); await keepAlive(); await query(qs[i][0], 'read ' + qs[i][1]); }
+    mark('SET 10 kHz at 0 dBu');
+    await cmd('FC', [140], 'frequency code 140 = 10 kHz');
+    await collect(1300);
+    await query('L?', 'read level'); await query('F?', 'read frequency'); await query('P?', 'read phase');
+    mark('SET 100 Hz at 0 dBu');
+    await cmd('FC', [60], 'frequency code 60 = 100 Hz');
+    await collect(2000);
+    await query('L?', 'read level'); await query('F?', 'read frequency');
+    await cmd('LF', [], 'flag one slow frequency measurement');
+    await collect(1800);
+    await query('F?', 'read frequency after LF'); await query('P?', 'read phase');
+    await cmd('FC', [100], 'frequency code 100 = 1 kHz');
+    await collect(600);
+  }
+
+  async function polledByFunction() {
+    mark('PHASE readings by function, stream off, 1 kHz at 0 dBu');
+    var fns = [['FN11', 'Level, option 1'], ['FN12', 'Level, option 2'], ['FN2', 'Noise'], ['FN3', 'Crosstalk'], ['FN4', 'Distortion'], ['FN5', 'PPM']];
+    for (var i = 0; i < fns.length; i++) {
+      checkStop(); await keepAlive();
+      setDetail('Reading values in ' + fns[i][1]);
+      mark('FUNCTION ' + fns[i][0] + ' ' + fns[i][1]);
+      await cmd('FN11', [], 'function 1 Level, option 1');
+      await cmd('RL0', [], 'absolute reading');
+      await cmd('LC', [200], 'tone on at 0 dBu, both channels');
+      await collect(700);
+      await cmd(fns[i][0], [], 'function ' + fns[i][1]);
+      await collect(2300);
+      await singleFrame(0); await singleFrame(1); await singleFrame(2); await singleFrame(3);
+      await query('L?', 'read level'); await query('F?', 'read frequency'); await query('P?', 'read phase', 1200);
+    }
+    await cmd('FN11', [], 'function 1 Level, option 1');
+    await cmd('RL0', [], 'absolute reading');
+    await cmd('LC', [200], 'level code 200 = 0 dBu, both channels');
+    await collect(600);
+  }
+
+  async function emptyLineAndFastSend() {
+    mark('PHASE empty line and unpaced send, stream off');
+    setDetail('Checking two details of how commands are accepted');
+    await query('R?', 'read range');
+    var s = rxAll.length;
+    await send([CR], 'CR on its own, after R?');
+    await collectReply(s, 900, 250);
+    await query('L?', 'read level');
+    s = rxAll.length;
+    await send([CR], 'CR on its own, after L?');
+    await collectReply(s, 900, 250);
+    var b = bytesOf('FC').concat([104, CR]);
+    await send(b, 'frequency code 104 sent with no gap between bytes', 0);
+    await collect(500);
+    var f = await singleFrame(1);
+    mark('UNPACED SEND frequency code now ' + (f ? f[5] : '?') + ' (104 means the unpaced command was accepted)');
+    await cmd('FC', [100], 'frequency code 100 = 1 kHz');
+    await collect(400);
+  }
+
+
+  // ---------- run ----------
+  function writeHeader() {
+    header('MS20 serial test log, page version ' + PAGE_VERSION);
+    header('started ' + new Date().toISOString());
+    header('browser ' + navigator.userAgent);
+    try {
+      var info = port.getInfo();
+      var v = info.usbVendorId, p = info.usbProductId;
+      header('port usbVendorId=' + (v === undefined ? 'none' : '0x' + v.toString(16).padStart(4, '0')) + ' usbProductId=' + (p === undefined ? 'none' : '0x' + p.toString(16).padStart(4, '0')));
+    } catch (e) { header('port info unavailable: ' + e.message); }
+    header('loopback box ticked: ' + (ui.loop.checked ? 'yes' : 'no'));
+    header('notes: ' + ui.notes.value);
+    header('gap between sent bytes: ' + CHAR_GAP_MS + ' ms');
+    header('line format: seconds  TX|RX  hex bytes | text   ; note      and: seconds -- marker');
+  }
+
+  async function runTest() {
+    if (running) return;
+    running = true; stopRequested = false; found = null; initial = null;
+    logLines = []; rxAll = []; rxCount = 0; txCount = 0; t0 = performance.now();
+    stepNo = 0; stepsDone = 0;
+    stepsTotal = LEVELS.length + FREQS.length + FUNCTIONS.length + RELATIVE.length + BURSTS.length + RANGES.length + CHANNELS.length;
+    setButtons();
+    ui.prog.hidden = false; ui.prog.value = 2;
+    setStatus('Running. Leave the unit alone.', '');
+    var outcome = 'finished';
+    var contacted = false;
+    try {
+      if (portOpen) await closePort();
+      writeHeader();
+      found = await contactKnown();
+      if (!found) {
+        found = await contactSweep();
+        if (found) { await openPort(found.baud, found.dtr, found.rts); await collect(200); }
+      }
+      if (!found) {
+        outcome = 'nocontact';
+        mark('RESULT no contact at any baud rate or line state');
+      } else {
+        contacted = true;
+        mark('RESULT contact: ' + found.baud + ' baud, DTR=' + (found.dtr ? 1 : 0) + ' RTS=' + (found.rts ? 1 : 0) + (found.useBreak ? ', BREAK needed' : '') + ', identity "' + found.identity + '"');
+        setStatus('Unit found: ' + found.identity + '. Running.', 'ok');
+        ui.selBaud.value = String(found.baud); ui.dtr.checked = found.dtr; ui.rts.checked = found.rts;
+        lastKeepAlive = performance.now();
+        await cmd('RT', [], 'reset power-down timeout');
+        ui.prog.value = 5;
+        await readInitial();
+        var loop = await loopbackCheck();
+        mark('LOOPBACK RESULT ' + loop + ' (loopback box ' + (ui.loop.checked ? 'ticked' : 'not ticked') + ')');
+        if (ui.loop.checked && loop === 'none') { var e0 = new Error('no signal'); e0.nosignal = true; throw e0; }
+        ui.prog.value = 10;
+        await emptyLineAndFastSend();
+        ui.prog.value = 12;
+        await cmd('D8', [], 'start continuous stream');
+        await cmd('FN11', [], 'function 1 Level, option 1');
+        await collect(2000);
+        mark('end of baseline capture, 1 kHz at 0 dBu');
+        await runSteps('Level steps at 1 kHz', LEVELS);
+        await runSteps('Frequency steps at 0 dBu', FREQS);
+        await queriesWithStream();
+        await queriesStreamOff();
+        await cmd('D8', [], 'start continuous stream');
+        await collect(600);
+        await runSteps('Functions and option digits', FUNCTIONS);
+        await runSteps('Normalise and relative reading', RELATIVE);
+        await runSteps('Tone bursts', BURSTS);
+        await runSteps('Range', RANGES);
+        await runSteps('Input channel', CHANNELS);
+        ui.prog.value = 92;
+        await cmd('D0', [], 'single frame, stops the stream');
+        await collect(400);
+        await polledByFunction();
+        ui.prog.value = 98;
+        await restore();
+        mark('RESULT test complete');
+      }
+    } catch (e) {
+      if (e && e.stopped) { outcome = 'stopped'; mark('STOPPED by the Stop button'); }
+      else if (e && e.nosignal) { outcome = 'nosignal'; mark('RESULT stopped: no signal at the input with the loopback box ticked'); }
+      else { outcome = 'error'; mark('ERROR ' + (e && e.name) + ': ' + (e && e.message)); }
+      try { if (contacted && portOpen && port.writable) await restore(); } catch (e2) { mark('restore failed: ' + (e2 && e2.message)); }
+    }
+    try { await closePort(); } catch (e3) {}
+    header('ended ' + new Date().toISOString() + ', outcome ' + outcome);
+    refreshView();
+    running = false;
+    ui.prog.value = 100;
+    if (outcome === 'finished') { setStatus('Finished. Click Save log and send the file back.', 'ok'); setDetail(''); }
+    else if (outcome === 'nosignal') { setStatus('No signal is reaching the input. Nothing was tested.', 'bad'); setDetail('Plug the output lead into the input, then click Run test again. To run without the lead, untick the loopback box.'); }
+    else if (outcome === 'nocontact') { setStatus('The unit did not answer. Click Save log and send the file back anyway.', 'bad'); setDetail('Check the unit is on, the lead is in the RS232 socket, and Lin4Win is closed.'); }
+    else if (outcome === 'stopped') { setStatus('Stopped. The log so far can still be saved.', 'bad'); setDetail(''); }
+    else { setStatus('Stopped on an error. Click Save log and send the file back anyway.', 'bad'); setDetail('The error is recorded at the end of the log. If it says the port failed to open, close Lin4Win and run the test again.'); }
+    setButtons();
+  }
+
+  function saveLog() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    var name = 'ms20-test-log-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.txt';
+    var blob = new Blob([logLines.join('\r\n') + '\r\n'], { type: 'text/plain' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  // ---------- manual ----------
+  function parseHex(s) {
+    var out = [], parts = s.trim().split(/[\s,]+/);
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      if (!/^[0-9a-fA-F]{1,2}$/.test(parts[i])) return null;
+      out.push(parseInt(parts[i], 16));
+    }
+    return out;
+  }
+  async function manualOpen() {
+    try {
+      if (logLines.length === 0) { t0 = performance.now(); writeHeader(); }
+      await openPort(parseInt(ui.selBaud.value, 10), ui.dtr.checked, ui.rts.checked);
+      setStatus('Port open for manual use.', '');
+    } catch (e) { mark('ERROR opening port: ' + e.name + ': ' + e.message); setStatus('Could not open the port. Is Lin4Win still running?', 'bad'); }
+    setButtons();
+  }
+  async function manualClose() { await closePort(); setStatus('Port closed.', ''); setButtons(); }
+  async function manualSend() {
+    var hx = parseHex(ui.hex.value);
+    if (hx === null) { setDetail('The hex box needs pairs like 64 or 0D, separated by spaces.'); return; }
+    var b = bytesOf(ui.text.value).concat(hx);
+    if (ui.cr.checked) b.push(CR);
+    if (!b.length) return;
+    try { await send(b, 'manual'); } catch (e) { mark('ERROR sending: ' + e.name + ': ' + e.message); }
+  }
+
+  // ---------- wiring ----------
+  function setButtons() {
+    var have = !!port;
+    ui.connect.disabled = running;
+    ui.run.disabled = !have || running;
+    ui.stop.disabled = !running;
+    ui.save.disabled = running || logLines.length === 0;
+    ui.open.disabled = !have || running || portOpen;
+    ui.close.disabled = !have || running || !portOpen;
+    ui.send.disabled = !have || running || !portOpen;
+  }
+
+  function init() {
+    for (var i = 0; i < BAUDS.length; i++) {
+      var o = document.createElement('option'); o.value = String(BAUDS[i]); o.textContent = String(BAUDS[i]); ui.selBaud.appendChild(o);
+    }
+    if (!('serial' in navigator)) {
+      $('unsupported').hidden = false;
+      ui.connect.disabled = true;
+      setStatus('This browser cannot use serial ports.', 'bad');
+      return;
+    }
+    ui.connect.addEventListener('click', async function () {
+      try {
+        if (portOpen) await closePort();
+        port = await navigator.serial.requestPort();
+        setStatus('Port chosen. Click Run test.', 'ok');
+        setDetail('');
+      } catch (e) {
+        if (e && e.name !== 'NotFoundError') setStatus('Could not get a port: ' + e.message, 'bad');
+      }
+      setButtons();
+    });
+    ui.run.addEventListener('click', function () { runTest(); });
+    ui.stop.addEventListener('click', function () { stopRequested = true; setDetail('Stopping after the current step'); });
+    ui.save.addEventListener('click', saveLog);
+    ui.open.addEventListener('click', manualOpen);
+    ui.close.addEventListener('click', manualClose);
+    ui.send.addEventListener('click', manualSend);
+    setButtons();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

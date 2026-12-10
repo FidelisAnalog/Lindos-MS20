@@ -1,0 +1,10 @@
+{
+  "comment": "The source files, in the order they are joined. build.js and test/load.js both read this list.",
+  "layers": [
+    { "layer": "codec", "files": ["codec/tables.js", "codec/codec.js"] },
+    { "layer": "transport", "files": ["transport/webserial.js"] },
+    { "layer": "sim", "files": ["sim/sim-unit.js", "sim/log-player.js"] },
+    { "layer": "device", "files": ["device/device.js", "device/sequences.js"] },
+    { "layer": "ui", "files": ["ui/ui.js"] }
+  ]
+}

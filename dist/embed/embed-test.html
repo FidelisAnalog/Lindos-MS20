@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embed test host</title>
+<!--
+  A stand-in for a Just the Docs site, for checking the embed. It has element-level style rules for headings,
+  tables, lists, buttons and inputs, an 800 px content column, and elements of its own that use ids and class
+  names the app might clash with. The app should look and work here as it does in the standalone file.
+  Open it from dist/embed/, beside ms20.js and ms20.css.
+-->
+<style>
+  body { margin: 0; font-family: Georgia, serif; font-size: 18px; line-height: 1.9; color: #333; background: #fdf6e3; letter-spacing: .02em; }
+  .main-content { max-width: 800px; margin: 0 auto; padding: 2rem; }
+  h1, h2, h3 { font-family: Impact, sans-serif; color: #b58900; text-transform: uppercase; border-bottom: 3px double #b58900; margin: 2em 0 1em; }
+  .main-content h3 { font-size: 2rem; letter-spacing: .3em; }
+  table { border-collapse: collapse; width: 100%; } th, td { border: 2px solid #b58900; padding: 1em; }
+  ul, ol { list-style: square; padding-left: 3em; margin: 2em 0; }
+  button { font-family: Georgia, serif; font-size: 20px; padding: 16px 32px; border: 4px outset #b58900; border-radius: 30px; background: #dc322f; color: #fff; text-transform: uppercase; letter-spacing: .2em; box-shadow: 4px 4px 0 #000; margin: 10px; }
+  input, select { font-size: 22px; padding: 14px; border: 4px inset #268bd2; background: #eee8d5; color: #dc322f; width: 100%; margin: 12px 0; border-radius: 0; }
+  label { display: block; font-weight: bold; text-transform: uppercase; margin-top: 2em; }
+  span { letter-spacing: .1em; }
+  div { line-height: 1.9; }
+  details { border: 4px dashed #2aa198; padding: 2em; } summary { font-size: 2em; color: #d33682; }
+  svg { width: 50px; height: 50px; }
+  /* names the app might have used */
+  .panel, .row, .btn, .bar, .grid, .chip, .log, .input, .select, .title, .meter, .value, .note, .label { border: 5px solid #d33682 !important; padding: 20px; background: #ffe; display: block; }
+  #status, #connect, #log, #app, #main { outline: 6px dotted #6c71c4; }
+</style>
+</head>
+<body>
+<div class="main-content" id="main">
+  <h1>Host page heading</h1>
+  <p>This page stands in for a Just the Docs site. Its own controls below should stay ugly, and the panel under them should look exactly like the standalone file.</p>
+  <div class="panel" id="status">Host element with class "panel" and id "status".
+    <div class="row"><button class="btn" id="connect">Host button</button> <input class="input" value="host input"> <span class="chip">host chip</span></div>
+  </div>
+  <ul><li>Host list item</li></ul>
+  <table><tr><th>Host</th><td>table</td></tr></table>
+
+  <h2>The embed</h2>
+  <link rel="stylesheet" href="ms20.css">
+  <div id="ms20-app"></div>
+  <script src="ms20.js"></script>
+  <script>MS20.mount(document.getElementById('ms20-app'), { connect: location.hash === '#sim' ? 'sim-loopback' : null });</script>
+
+  <h3>Host heading after the embed</h3>
+  <div class="log" id="log">Host element with class "log".</div>
+</div>
+</body>
+</html>

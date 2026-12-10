@@ -1,0 +1,90 @@
+/*
+ * MS20 control panel styles.
+ * Every rule starts at .ms20 (the element given to MS20.mount) and every class carries the ms20- prefix, so a
+ * host site's styles and names cannot collide with it. The first block undoes element-level rules a host site
+ * may have for the elements used here.
+ */
+.ms20 {
+  --ms20-bg: #16181b; --ms20-panel: #1f2226; --ms20-raised: #2a2e33; --ms20-line: #3a3f46;
+  --ms20-fg: #e6e8eb; --ms20-dim: #9aa1ab; --ms20-accent: #4da3ff; --ms20-on: #f2c14e; --ms20-good: #5fd17f;
+  --ms20-bad: #ff7b6b; --ms20-warn: #f2a14e;
+  all: initial;
+  display: block; box-sizing: border-box; container-type: inline-size;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ms20-fg); background: var(--ms20-bg);
+  padding: 12px; border-radius: 8px; text-align: left; color-scheme: dark;
+}
+.ms20 *, .ms20 *::before, .ms20 *::after { box-sizing: border-box; }
+.ms20 div, .ms20 span, .ms20 p, .ms20 h2, .ms20 h3, .ms20 label, .ms20 button, .ms20 input, .ms20 select,
+.ms20 summary, .ms20 details, .ms20 svg {
+  margin: 0; padding: 0; border: 0; font: inherit; color: inherit; background: none; box-shadow: none;
+  text-transform: none; letter-spacing: normal; text-shadow: none; text-decoration: none; text-align: inherit;
+  min-width: 0; max-width: none; min-height: 0; float: none; width: auto; height: auto; line-height: inherit;
+  border-radius: 0; vertical-align: baseline; transition: none; text-indent: 0; position: static; opacity: 1;
+}
+.ms20 [hidden] { display: none !important; }
+
+/* layout */
+.ms20 .ms20-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ms20 .ms20-title { font-size: 16px; font-weight: 700; margin-right: 4px; }
+.ms20 .ms20-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+@container (min-width: 760px) {
+  .ms20 .ms20-grid { grid-template-columns: 1fr 1fr; }
+  .ms20 .ms20-wide { grid-column: 1 / -1; }
+}
+.ms20 .ms20-panel { background: var(--ms20-panel); border: 1px solid var(--ms20-line); border-radius: 8px; padding: 10px 12px; }
+.ms20 .ms20-heading { display: block; font-size: 12px; font-weight: 700; color: var(--ms20-dim); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.ms20 .ms20-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.ms20 .ms20-label { color: var(--ms20-dim); min-width: 74px; }
+.ms20 .ms20-spacer { flex: 1 1 auto; }
+.ms20 .ms20-note { display: block; color: var(--ms20-dim); font-size: 12px; margin-top: 8px; }
+.ms20 .ms20-notice { display: block; margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: rgba(242, 161, 78, .12); border: 1px solid rgba(242, 161, 78, .5); color: var(--ms20-fg); font-size: 13px; }
+.ms20 .ms20-error { display: block; margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: rgba(255, 123, 107, .12); border: 1px solid rgba(255, 123, 107, .55); font-size: 13px; }
+
+/* controls */
+.ms20 .ms20-btn { display: inline-block; padding: 5px 10px; border: 1px solid var(--ms20-line); border-radius: 6px; background: var(--ms20-raised); color: var(--ms20-fg); cursor: pointer; white-space: nowrap; user-select: none; line-height: 1.4; }
+.ms20 .ms20-btn:hover { border-color: var(--ms20-dim); }
+.ms20 .ms20-btn:focus-visible, .ms20 .ms20-input:focus-visible, .ms20 .ms20-select:focus-visible { outline: 2px solid var(--ms20-accent); outline-offset: 1px; }
+.ms20 .ms20-btn:disabled { opacity: .4; cursor: not-allowed; }
+.ms20 .ms20-btn.ms20-primary { background: var(--ms20-accent); border-color: var(--ms20-accent); color: #08213d; font-weight: 600; }
+.ms20 .ms20-btn.ms20-lit { background: var(--ms20-on); border-color: var(--ms20-on); color: #2b2100; font-weight: 600; }
+.ms20 .ms20-btn.ms20-danger { border-color: var(--ms20-bad); color: var(--ms20-bad); }
+.ms20 .ms20-input, .ms20 .ms20-select { padding: 5px 8px; border: 1px solid var(--ms20-line); border-radius: 6px; background: var(--ms20-bg); color: var(--ms20-fg); line-height: 1.4; }
+.ms20 .ms20-input { width: 92px; }
+.ms20 .ms20-input.ms20-grow { flex: 1 1 140px; width: auto; }
+.ms20 .ms20-input:disabled, .ms20 .ms20-select:disabled { opacity: .45; }
+.ms20 .ms20-select { appearance: auto; max-width: 100%; }
+.ms20 .ms20-check { display: inline-flex; gap: 5px; align-items: center; color: var(--ms20-dim); }
+.ms20 .ms20-check input { appearance: auto; width: 14px; height: 14px; }
+
+/* status chips */
+.ms20 .ms20-chip { display: inline-block; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--ms20-line); background: var(--ms20-panel); font-size: 12px; white-space: nowrap; }
+.ms20 .ms20-chip.ms20-good { border-color: var(--ms20-good); color: var(--ms20-good); }
+.ms20 .ms20-chip.ms20-warn { border-color: var(--ms20-warn); color: var(--ms20-warn); }
+.ms20 .ms20-chip.ms20-bad { border-color: var(--ms20-bad); color: var(--ms20-bad); }
+
+/* readings */
+.ms20 .ms20-meter { display: grid; grid-template-columns: 18px 1fr 96px; gap: 8px; align-items: center; margin-top: 6px; }
+.ms20 .ms20-meter-name { font-weight: 700; color: var(--ms20-dim); }
+.ms20 .ms20-track { position: relative; height: 16px; border-radius: 4px; background: var(--ms20-bg); border: 1px solid var(--ms20-line); overflow: hidden; }
+.ms20 .ms20-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2f8f55, #5fd17f 70%, #f2c14e 90%, #ff7b6b); }
+.ms20 .ms20-meter.ms20-void .ms20-fill { background: var(--ms20-line); }
+.ms20 .ms20-value { font: 600 18px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: right; white-space: nowrap; }
+.ms20 .ms20-meter.ms20-void .ms20-value, .ms20 .ms20-readout.ms20-void .ms20-big { color: var(--ms20-dim); }
+.ms20 .ms20-scale { display: flex; justify-content: space-between; margin: 2px 104px 0 26px; font-size: 11px; color: var(--ms20-dim); }
+.ms20 .ms20-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
+.ms20 .ms20-readout { display: block; background: var(--ms20-bg); border: 1px solid var(--ms20-line); border-radius: 6px; padding: 6px 8px; }
+.ms20 .ms20-small { display: block; font-size: 11px; color: var(--ms20-dim); }
+.ms20 .ms20-big { display: block; font: 600 17px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
+.ms20 .ms20-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 22px; }
+.ms20 .ms20-actual { font: 600 17px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+/* text areas */
+.ms20 .ms20-log { display: block; margin-top: 8px; padding: 8px; height: 170px; overflow: auto; white-space: pre; background: var(--ms20-bg); border: 1px solid var(--ms20-line); border-radius: 6px; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ms20-fg); }
+.ms20 .ms20-log.ms20-tall { height: 240px; }
+.ms20 .ms20-fold > summary { display: block; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--ms20-dim); text-transform: uppercase; letter-spacing: .06em; list-style: none; }
+.ms20 .ms20-fold > summary::-webkit-details-marker { display: none; }
+.ms20 .ms20-fold > summary::before { content: "\25B8\00a0"; }
+.ms20 .ms20-fold[open] > summary::before { content: "\25BE\00a0"; }
+.ms20 .ms20-graph { display: block; width: 100%; height: 150px; margin-top: 8px; background: var(--ms20-bg); border: 1px solid var(--ms20-line); border-radius: 6px; }
+.ms20 .ms20-file { max-width: 220px; color: var(--ms20-dim); font-size: 12px; }

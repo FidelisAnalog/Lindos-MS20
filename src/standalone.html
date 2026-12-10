@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MS20 control</title>
+<style>
+  html, body { margin: 0; background: #16181b; }
+  body { padding: 12px; }
+  #ms20-app { max-width: 1100px; margin: 0 auto; }
+/*ms20:css*/
+</style>
+</head>
+<body>
+<div id="ms20-app"></div>
+<script>
+/*ms20:js*/
+</script>
+<script>
+  // Add #sim to the address to connect to the simulated unit straight away.
+  MS20.mount(document.getElementById('ms20-app'), { connect: location.hash === '#sim' ? 'sim-loopback' : null });
+</script>
+</body>
+</html>
