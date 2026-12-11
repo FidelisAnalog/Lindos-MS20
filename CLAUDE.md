@@ -100,6 +100,10 @@ Fit the loopback lead, open the Sequences panel, tick **Record the run**, run a 
 
 Then update section 11 of `ms20-protocol.md`, replace the timed wait in `Sequencer.run` with real completion detection, and add the recording to `logs/` with a test.
 
+## Publishing
+
+A push to `main` publishes: `.github/workflows/publish.yml` runs the tests and the build, then opens or updates one pull request in `FidelisAnalog/Documentation` with `dist/embed/ms20.js` and `ms20.css`. The owner merges it. So do not push to `main` without the owner's go, and do not copy build output into the site by hand. The site's page for the panel (`tools/ms20.md` there) is edited in that repository.
+
 ## Testing
 
 `node --test test/*.test.js`, about 30 seconds. Match the check to the change: for a Codec change run `test/codec.test.js` and `test/logs.test.js`, which take under a second.

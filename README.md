@@ -51,6 +51,12 @@ For a Jekyll "Just the Docs" site, copy `ms20.js` and `ms20.css` to `assets/tool
 
 `dist/embed/embed-test.html` is a host page with deliberately hostile styles and clashing names, for checking the embed. Open it from `dist/embed/`.
 
+### How this repo publishes to myhi.fi
+
+Nothing is copied by hand. Every push to `main` runs `.github/workflows/publish.yml`: the tests, then the build, then a pull request in the site's repository (`FidelisAnalog/Documentation`) containing `ms20.js` and `ms20.css`, if they differ from what the site has. Merging that pull request puts the build live at `https://myhi.fi/tools/ms20`. A failing test stops the publish.
+
+The page that mounts the panel belongs to the site's repository, not to this one.
+
 ## Build
 
 ```bash

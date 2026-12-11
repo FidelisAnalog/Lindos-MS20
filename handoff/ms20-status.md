@@ -52,7 +52,7 @@ Everything known about the unit's serial protocol is in `ms20-protocol.md`, with
 | `ms20-protocol.md` | The protocol reference |
 | `ms20-scaffold-handoff.md` | The brief for Claude Code to build the prototype |
 | `ms20-status.md` | This file |
-| `ms20-test.html` | The test page, page version 2. Live at https://docs.myhi.fi/ms20-test.html. |
+| `ms20-test.html` | The test page, page version 2. Live at https://myhi.fi/ms20-test.html. |
 | `ms20-test-handoff.md` | Publishing instructions for the test page. Done. |
 | `logs/` | The two logs from the real unit |
 | `lindos-docs/` | The MS20 manual, Lindos's command and code sheets, and the Lin4WinXP manual |
