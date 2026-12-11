@@ -48,6 +48,15 @@ Written 2026-12-10. What turned out ambiguous, incomplete or different in `ms20-
 - **An overload hint** is shown when a reading sits about 10 dB above the range. It comes from one observation (0 dBu on the -20 range clipped at about -10) and may be wrong elsewhere.
 - **A capture** of every byte each way can be recorded and saved from the Raw panel and from the Sequences panel, in the log format of section 14, so that new behaviour can be brought back and studied.
 
+## Added after the scaffold
+
+- **Plots, with Plotly built in.** The owner asked for this, which sets aside the handoff's "no dependencies" rule for this one library. "No network requests" still holds: Plotly is a file in `vendor/`.
+- **App-driven sweeps** (`src/device/sweeps.js`). The app steps the generator and reads the unit at each step. Chosen over the unit's own sequences for the main plots because every command it uses was seen working in the test runs, and because the frequency of every point is known.
+- **No distortion against frequency.** The manual says distortion mode sets 1 kHz itself (section 2.14) and that the unit "only normally measures distortion at 1kHz". Distortion is swept against level.
+- **No spectrum.** The unit returns levels and a distortion residue, not a spectrum, so there is nothing to draw one from.
+- **After a long operation `D8` is sent only if the stream has stopped.** A sweep never stops it; a sequence's queries do. Before, `D8` was always sent, and what a `D8` does to a stream that is already running has not been seen.
+- **Found and fixed while adding plots:** sequence sweep graphs never appeared on screen in the first version, because the screen watched for a new list of graphs and missed graphs added to the list.
+
 ## Nothing found to be wrong
 
 Every value the handoff listed for the tests came out as stated: the eight marked steps, the seven command encodings and the five reply parsings.

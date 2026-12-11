@@ -10,7 +10,8 @@ It is a prototype. It has been run against a simulated unit and against two logs
 - Generator: frequency, level, each output on or off, mute, tone burst.
 - Measurement: function and option, range up, down and auto, input channel, normalise, relative.
 - Live display: left and right level as bars and numbers, measured frequency, phase, function, range, and the generator's actual settings. Distortion in dB and as a percentage.
-- Sequences: send segments, run them, read the results text and sweep graphs. Untested on a unit; see below.
+- Plots: readings over time, and sweeps the app runs itself by stepping the generator and reading the unit at each step (frequency response, crosstalk against frequency, distortion against level, level against generator level). Sweeps can be kept for comparison, saved as a picture and saved as CSV.
+- Sequences: send segments, run them, read the results text and plot the sweep graphs. Untested on a unit; see below.
 - A raw command box that sends typed text or hex and shows what comes back.
 - A simulated unit and a log player that can be chosen in place of the real port.
 
@@ -18,7 +19,7 @@ It does not do results sheets, results files, tolerance testing or firmware upda
 
 ## Open it
 
-Open `dist/standalone/ms20.html` in Chrome or Edge. It is one file with everything inline and makes no network requests.
+Open `dist/standalone/ms20.html` in Chrome or Edge. It is one file with everything inline, including the charting library, and makes no network requests.
 
 Choose a source at the top left, then click **Connect**:
 
@@ -56,7 +57,7 @@ For a Jekyll "Just the Docs" site, copy `ms20.js` and `ms20.css` to `assets/tool
 node build.js
 ```
 
-No dependencies. It joins the files listed in `src/files.json` into one script and writes everything in `dist/`. The same inputs give the same bytes. `dist/` is committed, so the app can be used without building.
+Nothing to install. It joins the files listed in `src/files.json` into one script and writes everything in `dist/`. The one third-party library, Plotly (basic build 4.3.1, MIT licence), is a file in `vendor/` that the build joins in; it is used only by `src/ui/plots.js` and is kept off the page's global names, so a host page's own Plotly is untouched. It makes up about 1.2 MB of the 1.4 MB output. The same inputs give the same bytes. `dist/` is committed, so the app can be used without building.
 
 ## Test
 
@@ -64,13 +65,14 @@ No dependencies. It joins the files listed in `src/files.json` into one script a
 node --test test/*.test.js
 ```
 
-Node 20 or later, no dependencies, about 30 seconds. The tests load the same source files the build joins.
+Node 20 or later, nothing to install, about 30 seconds. The charts are not covered: they were checked by hand in a browser. The tests load the same source files the build joins.
 
 | File | What it checks |
 |---|---|
 | `test/codec.test.js` | Command bytes, reply parsing, frame decoding, the code tables, and that the layers keep to their rules |
 | `test/logs.test.js` | The decoder against the two logs from the real unit: frame counts and the values at marked steps |
 | `test/device.test.js` | The Device layer against the simulated unit: every quirk listed in `CLAUDE.md`, and sequences |
+| `test/sweeps.test.js` | The app-driven sweeps against the simulated unit: the points planned, the commands sent, the readings taken, and that the unit is put back afterwards |
 
 ## How it is built
 
@@ -96,6 +98,8 @@ Four layers. Dependencies point one way: UI on Device, Device on Codec and Trans
 | Switching one output off (`LL` or `LR` with code 0) | Never tried on a unit |
 | Phase scale | Unconfirmed; shown as (byte - 100) x 2 degrees |
 | Special waveforms (square, RingTest) | From Lindos's sheet; three codes were seen to be accepted, none was measured |
+| App-driven sweeps (Plots panel) | Each command is one seen working on the unit. The wait at each step is a guess, and sweeping in Crosstalk and stepping in and out of Distortion have not been tried on a unit. |
+| Sequence sweep graphs | Plotted against frequency by assuming the samples are spread evenly on a log scale. The manual does not say how they are spread. |
 | Sequences | Nothing has been tried on a unit. See the note in the Sequences panel and `ms20-protocol.md` section 11. |
 | Reset (`TR`, `RS`) | Never sent to a unit. The app asks for confirmation every time. |
 
@@ -108,5 +112,6 @@ For sequences, tick **Record the run**, run one with the loopback lead fitted, a
 | `ms20-protocol.md` | The protocol reference. Every fact is tagged with where it came from. Authoritative. |
 | `BUILD-NOTES.md` | What turned out ambiguous or different in the protocol reference while building this |
 | `logs/` | Two logs from the real unit: no signal, and output looped to input |
+| `vendor/` | Plotly basic 4.3.1 as downloaded from cdn.plot.ly, unmodified (MIT licence; the notice is at the top of the file) |
 | `handoff/` | The brief this was built from, the project history, and the test page that produced the logs |
 | `lindos-docs/` | Not in the repository. Put Lindos's manuals and code sheets here; the folder is git-ignored. They are at https://lindos.co.uk/downloads. |

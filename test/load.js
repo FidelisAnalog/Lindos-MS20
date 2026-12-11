@@ -11,7 +11,7 @@ const vm = require('vm');
 
 const SRC = path.join(__dirname, '..', 'src');
 const manifest = JSON.parse(fs.readFileSync(path.join(SRC, 'files.json'), 'utf8'));
-const GLOBALS = ['MS20Tables', 'MS20Codec', 'MS20WebSerial', 'MS20Sim', 'MS20LogPlayer', 'MS20Device', 'MS20Sequences'];
+const GLOBALS = ['MS20Tables', 'MS20Codec', 'MS20WebSerial', 'MS20Sim', 'MS20LogPlayer', 'MS20Device', 'MS20Sequences', 'MS20Sweeps'];
 
 function filesFor(layers) {
   const out = [];

@@ -80,14 +80,18 @@ var MS20UI = (function () {
   /*
    * mount(element, options)
    *   options.connect   'sim-loopback' or 'sim-nosignal': connect to the simulated unit straight away
-   * Returns { device, sequencer, unmount }.
+   * Returns { device, sequencer, sweeper, unmount }.
    */
   function mount(root, options) {
     options = options || {};
     if (!root) throw new Error('MS20.mount needs an element.');
     var device = new D.Device();
     var sequencer = new MS20Sequences.Sequencer(device);
+    var sweeper = new MS20Sweeps.Sweeper(device);
     var ui = {}, dirty = true, alive = true, lastNumbersAt = 0, trafficLines = [], trafficDirty = false, message = '';
+    // Plots: the newest result of each kind of sweep, older ones kept for comparison, and the live history.
+    var plotDirty = true, lastPlotAt = 0, sweepResults = {}, sweepKept = {}, history = [], livePaused = false, plotRevision = 0;
+    var HISTORY_SECONDS = 600, HISTORY_STEP_MS = 100, KEPT_MOST = 2;
 
     root.classList.add('ms20');
     root.textContent = '';
@@ -262,6 +266,135 @@ var MS20UI = (function () {
     add(meas, ui.rangeNote);
     add(grid, meas);
 
+    // ================= plots =================
+    var plots = panel('Plots', true);
+    ui.plotKind = select([['live', 'Live readings']].concat(MS20Sweeps.KINDS.map(function (k) { return [k.id, k.name]; })));
+    ui.plotFrom = input('from'); ui.plotTo = input('to');
+    ui.plotStep = select([]);
+    ui.plotRun = button('Run', runSweep, 'primary');
+    ui.plotStop = button('Stop', function () { sweeper.stop(); });
+    ui.plotKeep = button('Keep for comparison', keepSweep);
+    ui.plotClear = button('Clear', clearPlot);
+    ui.plotCsv = button('Save CSV', function () {
+      var result = sweepResults[ui.plotKind.value];
+      if (result) saveText('ms20-' + result.kind.id + '-' + stamp() + '.csv', MS20Sweeps.toCsv(result));
+    });
+    ui.plotRelative = el('input'); ui.plotRelative.type = 'checkbox';
+    ui.plotRelativeLabel = el('label', 'check');
+    add(ui.plotRelativeLabel, ui.plotRelative, document.createTextNode('Relative to 1 kHz'));
+    ui.plotRelative.addEventListener('change', function () { plotRevision++; plotDirty = true; });
+    ui.liveWindow = select([['30', 'Last 30 s'], ['120', 'Last 2 min'], ['600', 'Last 10 min']]);
+    ui.liveWindow.value = '120';
+    ui.liveWindow.addEventListener('change', function () { plotRevision++; plotDirty = true; });
+    ui.livePause = button('Pause', function () { livePaused = !livePaused; dirty = true; plotDirty = true; });
+    ui.plotKind.addEventListener('change', function () { ui.plotFrom.value = ''; ui.plotTo.value = ''; ui.plotKindShown = null; plotRevision++; plotDirty = true; dirty = true; });
+    onEnter(ui.plotFrom, runSweep); onEnter(ui.plotTo, runSweep);
+    ui.plotStatus = el('div', 'note');
+    ui.plot = el('div', 'plot');
+    ui.plotNote = el('span', 'note');
+    add(plots, row('Show', ui.plotKind, ui.plotFrom, ui.plotTo, ui.plotStep, ui.plotRun, ui.plotStop, ui.liveWindow, ui.livePause));
+    add(plots, row('', ui.plotRelativeLabel, ui.plotKeep, ui.plotClear, ui.plotCsv));
+    add(plots, ui.plotStatus, ui.plot, ui.plotNote);
+    add(grid, plots);
+
+    function sweepOptions() {
+      var from = parseFloat(ui.plotFrom.value), to = parseFloat(ui.plotTo.value);
+      if (/k/i.test(ui.plotFrom.value)) from *= 1000;
+      if (/k/i.test(ui.plotTo.value)) to *= 1000;
+      return { from: isNaN(from) ? undefined : from, to: isNaN(to) ? undefined : to, step: ui.plotStep.value };
+    }
+    function runSweep() {
+      var kind = ui.plotKind.value;
+      if (kind === 'live') return;
+      act(function () { return sweeper.run(kind, sweepOptions()); });
+    }
+    function keepSweep() {
+      var kind = ui.plotKind.value, result = sweepResults[kind];
+      if (!result || !result.points.length) return;
+      var list = sweepKept[kind] || (sweepKept[kind] = []);
+      list.push({ label: new Date(result.startedAt).toTimeString().slice(0, 8), result: result });
+      if (list.length > KEPT_MOST) list.shift();
+      plotDirty = true; dirty = true;
+    }
+    function clearPlot() {
+      var kind = ui.plotKind.value;
+      if (kind === 'live') history = [];
+      else { delete sweepResults[kind]; delete sweepKept[kind]; }
+      plotRevision++; plotDirty = true; dirty = true;
+    }
+    // The live history is sampled from the Device's state, not from frames: the UI never sees a frame.
+    var historyTimer = setInterval(function () {
+      var s = device.state, r = s.readings;
+      if (s.connection !== 'connected' || livePaused) return;
+      var ok = !r.settling;
+      history.push({ at: Date.now(), left: ok && r.leftValid ? r.left : null, right: ok && r.rightValid ? r.right : null });
+      var oldest = Date.now() - HISTORY_SECONDS * 1000;
+      while (history.length && history[0].at < oldest) history.shift();
+      if (ui.plotKind.value === 'live') plotDirty = true;
+    }, HISTORY_STEP_MS);
+
+    // Where the data came from, for the line under a chart's title. It is saved with the picture.
+    function sourceText(identity, at) {
+      var t = device.state.transport, sim = t && t.kind === 'sim';
+      return (identity || 'unit not identified') + (sim ? ' (simulated unit, not real measurements)' : '') + (at ? ', ' + new Date(at).toLocaleString() : '');
+    }
+    function sweepTraces(result, kept, relativeTo1k) {
+      var kind = result.kind, out = [];
+      kind.series.forEach(function (channel) {
+        var pts = result.points, offset = 0;
+        if (relativeTo1k && pts.length) {
+          var nearest = pts[0];
+          pts.forEach(function (p) { if (Math.abs(Math.log(p.x / 1000)) < Math.abs(Math.log(nearest.x / 1000))) nearest = p; });
+          offset = nearest[channel];
+        }
+        var name = (kind.series.length > 1 ? (channel === 'left' ? 'Left' : 'Right') : 'Reading') + (kept ? ' ' + kept : '');
+        var trace = { name: name, channel: channel, kept: !!kept, x: pts.map(function (p) { return p.x; }), y: pts.map(function (p) { return p[channel] - offset; }) };
+        if (kind.functionNumber === 4) { trace.extra = pts.map(function (p) { return p.percent; }); trace.extraSuffix = ' %'; }
+        out.push(trace);
+      });
+      return out;
+    }
+    function drawPlot() {
+      if (!MS20Plots.available()) { setText(ui.plotNote, 'Charts are not available in this build.'); return; }
+      var mode = ui.plotKind.value, spec;
+      if (mode === 'live') {
+        var now = history.length && livePaused ? history[history.length - 1].at : Date.now(), span = parseFloat(ui.liveWindow.value);
+        var shown = history.filter(function (h) { return h.at >= now - span * 1000; });
+        var xs = shown.map(function (h) { return (h.at - now) / 1000; });
+        var m = device.state.measurement;
+        spec = {
+          title: 'Readings over time' + (m.functionName ? ': ' + m.functionName : ''),
+          subtitle: sourceText(device.state.identity ? device.state.identity.text : '', null),
+          x: { title: 'Seconds before now', kind: 'linear', range: [-span, 0], suffix: ' s' },
+          y: { title: m.relative ? 'Reading, dB relative' : 'Reading, dB', least: 4 },
+          markers: false, revision: 'live' + plotRevision, fileName: 'ms20-readings-' + stamp(),
+          traces: [{ name: 'Left', channel: 'left', x: xs, y: shown.map(function (h) { return h.left; }) }]
+        };
+        if (shown.some(function (h) { return h.right !== null; })) spec.traces.push({ name: 'Right', channel: 'right', x: xs, y: shown.map(function (h) { return h.right; }) });
+      } else {
+        var running = sweeper.state.kind && sweeper.state.kind.id === mode && sweeper.busy() ? sweeper.state : null;
+        var result = running || sweepResults[mode], kind = MS20Sweeps.kind(mode), frequency = kind.axis === 'frequency';
+        var relative = frequency && kind.functionNumber === 1 && ui.plotRelative.checked, traces = [];
+        (sweepKept[mode] || []).forEach(function (k) { if (k.result !== result) traces = traces.concat(sweepTraces(k.result, k.label, relative)); });
+        if (result && result.points.length) traces = traces.concat(sweepTraces(result, '', relative));
+        var title = kind.name;
+        if (kind.axis === 'level' && result && result.points.length && device.state.generator.frequency && kind.functionNumber === 1) title += ' at ' + device.state.generator.frequency.label;
+        spec = {
+          title: title,
+          subtitle: result ? sourceText(result.identity, result.startedAt) : 'No sweep taken yet',
+          x: frequency ? { title: 'Frequency, Hz', kind: 'frequency' } : { title: 'Generator level, dBu', kind: 'linear', suffix: ' dBu' },
+          y: { title: relative ? 'Level relative to 1 kHz, dB' : (result && result.relative && kind.functionNumber === 1 ? 'Level, dB relative' : kind.yTitle), least: 2 },
+          revision: mode + plotRevision, fileName: 'ms20-' + mode + '-' + stamp(), traces: traces
+        };
+        if (!traces.length) {
+          var blankPlan = MS20Sweeps.plan(mode, {});
+          spec.x.range = [blankPlan.from, blankPlan.to];
+          spec.traces = [{ name: 'Left', channel: 'left', x: [], y: [] }];
+        }
+      }
+      MS20Plots.draw(ui.plot, spec).catch(function (e) { setText(ui.plotNote, 'The chart could not be drawn: ' + (e && e.message ? e.message : e)); });
+    }
+
     // ================= sequences =================
     var seq = fold('Sequences (untested on a unit)', true);
     ui.seqStandard = select([['', 'Standard sequence']].concat(catalog.sequences.map(function (s) { return [s.segments, 'SEQ' + s.n + ' ' + s.name + ' (' + s.segments + ')']; })));
@@ -283,11 +416,15 @@ var MS20UI = (function () {
     ui.seqProblems = el('div', 'notice');
     ui.seqObserved = el('div', 'note');
     ui.seqResults = el('div', 'log tall');
+    ui.seqPlot = el('div', 'plot');
+    ui.seqPlot.hidden = true;
     ui.seqGraphs = el('div');
     onEnter(ui.seqSegments, runSequence);
     add(seq, row('Sequence', ui.seqStandard, ui.seqSegments, ui.seqWait, ui.seqRun));
     add(seq, row('', ui.seqFetch, ui.seqAbandon, ui.seqRead, ui.seqEncoding, seqCaptureLabel, ui.seqSave));
-    add(seq, ui.seqProblems, ui.seqStatus, ui.seqObserved, ui.seqResults, ui.seqGraphs);
+    add(seq, ui.seqProblems, ui.seqStatus, ui.seqObserved, ui.seqResults, ui.seqPlot, ui.seqGraphs);
+    // A chart drawn while the fold was shut had no width to fit, so it is drawn again when the fold opens.
+    seq.addEventListener('toggle', function () { if (seq.open && sequencer.state.graphs.length) drawGraphs(sequencer.state.graphs); });
     add(seq, el('span', 'note', 'How the unit signals the end of a sequence is not known, so this waits for the time given (or an estimate) and then asks for the results. '
       + 'What the unit does meanwhile is recorded, and the recording can be saved and played back as a log.'));
     add(grid, seq);
@@ -358,6 +495,10 @@ var MS20UI = (function () {
       trafficDirty = true;
     });
     var offSequence = sequencer.on(function () { dirty = true; });
+    var offSweep = sweeper.on(function (st) {
+      if (st.kind && st.points.length && !sweeper.busy()) sweepResults[st.kind.id] = st;
+      dirty = true; plotDirty = true;
+    });
 
     function render() {
       var s = device.state, g = s.generator, m = s.measurement, r = s.readings, it = g.intent;
@@ -491,6 +632,49 @@ var MS20UI = (function () {
       ui.rangeNote.hidden = !m.rangeNote;
       setText(ui.rangeNote, m.rangeNote);
 
+      // --- plots ---
+      var mode = ui.plotKind.value, isLive = mode === 'live', sweepKind = isLive ? null : MS20Sweeps.kind(mode), sw = sweeper.state;
+      if (ui.plotKindShown !== mode) {
+        ui.plotKindShown = mode;
+        ui.plotStep.textContent = '';
+        if (sweepKind) {
+          var steps = sweepKind.axis === 'frequency' ? MS20Sweeps.FREQUENCY_STEPS : [['1', '1 dB steps'], ['2', '2 dB steps'], ['5', '5 dB steps']];
+          steps.forEach(function (o) { var opt = document.createElement('option'); opt.value = o[0]; opt.textContent = o[1]; ui.plotStep.appendChild(opt); });
+          ui.plotStep.value = String(sweepKind.defaults.step);
+          var unit = sweepKind.axis === 'frequency' ? ' Hz' : ' dBu';
+          ui.plotFrom.placeholder = 'from ' + sweepKind.defaults.from + unit;
+          ui.plotTo.placeholder = 'to ' + sweepKind.defaults.to + unit;
+        }
+      }
+      [ui.plotFrom, ui.plotTo, ui.plotStep, ui.plotRun, ui.plotStop, ui.plotKeep, ui.plotCsv].forEach(function (c) { c.hidden = isLive; });
+      [ui.liveWindow, ui.livePause].forEach(function (c) { c.hidden = !isLive; });
+      ui.plotRelativeLabel.hidden = !(sweepKind && sweepKind.id === 'response');
+      var sweeping = sweeper.busy(), haveResult = !!(sweepKind && sweepResults[mode]);
+      ui.plotKind.disabled = sweeping;
+      [ui.plotFrom, ui.plotTo, ui.plotStep, ui.plotRun].forEach(function (c) { c.disabled = !live || sweeping; });
+      ui.plotStop.disabled = !sweeping;
+      ui.plotKeep.disabled = !haveResult || sweeping;
+      ui.plotCsv.disabled = !haveResult || sweeping;
+      ui.plotClear.disabled = sweeping || (isLive ? !history.length : !haveResult && !(sweepKept[mode] || []).length);
+      setText(ui.livePause, livePaused ? 'Resume' : 'Pause');
+      setClass(ui.livePause, 'lit', livePaused);
+      var plotStatus = '';
+      if (sweepKind && sw.kind && sw.kind.id === mode) {
+        if (sw.phase === 'running') plotStatus = 'Point ' + Math.min(sw.points.length + 1, sw.total) + ' of ' + sw.total + (sw.current ? ': ' + sw.current : '') + '.';
+        else if (sw.phase === 'done' || sw.phase === 'stopped') plotStatus = (sw.phase === 'stopped' ? 'Stopped after ' : 'Done: ') + sw.points.length + ' points in ' + ((sw.finishedAt - sw.startedAt) / 1000).toFixed(0) + ' s.';
+        else if (sw.phase === 'failed') plotStatus = 'Failed: ' + (sw.error || '') + (sw.points.length ? ' ' + sw.points.length + ' points were taken first.' : '');
+        if (sw.note) plotStatus += ' ' + sw.note;
+        if (sw.points.some(function (p) { return p.overload; })) plotStatus += ' Some points may be overloaded: try a higher range.';
+      }
+      setText(ui.plotStatus, plotStatus);
+      ui.plotStatus.hidden = !plotStatus;
+      setText(ui.plotNote, isLive ? 'Sampled ten times a second from the readings above. Readings marked as settling or not valid leave a gap.'
+        : sweepKind.note + ' The app steps the generator and reads the unit at each step. The wait at each step is a guess that has not been checked on a unit. Afterwards the function and the generator are put back.');
+      if (plotDirty && now - lastPlotAt > (isLive ? 240 : 60) && !(typeof document !== 'undefined' && document.hidden)) {
+        plotDirty = false; lastPlotAt = now;
+        drawPlot();
+      }
+
       // --- sequences ---
       var q = sequencer.state, busy = sequencer.busy();
       ui.seqRun.disabled = !live || busy;
@@ -518,7 +702,9 @@ var MS20UI = (function () {
       ui.seqObserved.hidden = !seen;
       ui.seqResults.hidden = !q.resultsText;
       setText(ui.seqResults, q.resultsText);
-      if (ui.graphsFor !== q.graphs) { ui.graphsFor = q.graphs; drawGraphs(q.graphs); }
+      // The Sequencer starts a new list for each read and adds the graphs to it one at a time, so the count is
+      // watched as well as the list.
+      if (ui.graphsFor !== q.graphs || ui.graphsCount !== q.graphs.length) { ui.graphsFor = q.graphs; ui.graphsCount = q.graphs.length; drawGraphs(q.graphs); }
 
       // --- raw ---
       [ui.rawText, ui.rawHex, ui.rawSend, ui.resetTotal, ui.resetPartial].forEach(function (c) { c.disabled = !live; });
@@ -533,31 +719,49 @@ var MS20UI = (function () {
       }
     }
 
-    // Sweep graphs. The x axis is the sample number: how samples map to frequency on an MS20 is not known.
+    // Sweep graphs from a sequence, on one chart. QUIRK kept visible: how samples map to frequency on an MS20 is
+    // not known (ms20-protocol.md section 11). They are spread evenly on a log axis between the start and finish
+    // frequencies the reply gives, and the chart says so.
     function drawGraphs(graphs) {
       ui.seqGraphs.textContent = '';
+      var traces = [], first = null;
       graphs.forEach(function (graph) {
         if (!graph.ok) { add(ui.seqGraphs, el('span', 'note', 'Graph ' + graph.handle + ': ' + graph.note + ' (' + graph.bytes.length + ' bytes came back)')); return; }
-        var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), w = 600, h = 150, pad = 6;
-        var min = Math.min.apply(null, graph.samples), max = Math.max.apply(null, graph.samples);
-        if (max - min < 1) { max += 0.5; min -= 0.5; }
-        var points = graph.samples.map(function (v, i) {
-          return (pad + i * (w - 2 * pad) / Math.max(1, graph.samples.length - 1)).toFixed(1) + ',' + (pad + (max - v) * (h - 2 * pad) / (max - min)).toFixed(1);
-        }).join(' ');
-        svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'ms20-graph');
-        var line = document.createElementNS(ns, 'polyline');
-        line.setAttribute('points', points); line.setAttribute('fill', 'none'); line.setAttribute('stroke', '#4da3ff'); line.setAttribute('stroke-width', '1.5');
-        line.setAttribute('vector-effect', 'non-scaling-stroke');
-        svg.appendChild(line);
-        add(ui.seqGraphs, svg, el('span', 'note', 'Graph ' + graph.handle + ': ' + graph.count + ' samples, ' + graph.startHz + ' to ' + graph.finishHz + ' Hz, ' +
-          fmtDb(min, 1) + ' to ' + fmtDb(max, 1) + ' dB. Plotted by sample number: the frequency of each sample is not known.'));
+        first = first || graph;
+        var logAxis = graph.startHz > 0 && graph.finishHz > graph.startHz, n = graph.samples.length;
+        traces.push({
+          name: graph.handle === 1 ? 'Left' : (graph.handle === 2 ? 'Right' : 'Graph ' + graph.handle), channel: graph.handle === 2 ? 'right' : 'left',
+          x: graph.samples.map(function (v, i) { return logAxis ? graph.startHz * Math.pow(graph.finishHz / graph.startHz, n > 1 ? i / (n - 1) : 0) : i; }),
+          y: graph.samples
+        });
+        add(ui.seqGraphs, el('span', 'note', 'Graph ' + graph.handle + ': ' + graph.count + ' samples, ' + graph.startHz + ' to ' + graph.finishHz + ' Hz.'));
       });
+      ui.seqPlot.hidden = !traces.length || !MS20Plots.available();
+      if (!traces.length) { MS20Plots.clear(ui.seqPlot); return; }
+      var logAxis = first.startHz > 0 && first.finishHz > first.startHz;
+      MS20Plots.draw(ui.seqPlot, {
+        title: 'Sequence sweep' + (sequencer.state.segments ? ': ' + sequencer.state.segments : ''),
+        subtitle: sourceText(device.state.identity ? device.state.identity.text : '', null) + (logAxis ? '. Frequency axis assumed: samples spread evenly on a log scale' : '. Plotted by sample number'),
+        x: logAxis ? { title: 'Frequency, Hz (assumed)', kind: 'frequency' } : { title: 'Sample', kind: 'linear' },
+        y: { title: 'Level, dB', least: 2 }, markers: false,
+        revision: 'seq' + (sequencer.state.startedAt || ''), fileName: 'ms20-sequence-sweep-' + stamp(), traces: traces
+      }).catch(function (e) { add(ui.seqGraphs, el('span', 'note', 'The chart could not be drawn: ' + (e && e.message ? e.message : e))); });
     }
+
+    // A chart lays its title and legend out for the width it has, so a change of width means drawing again.
+    var lastWidth = root.clientWidth;
+    var widthWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(function () {
+      if (root.clientWidth === lastWidth) return;
+      lastWidth = root.clientWidth;
+      plotDirty = true;
+      if (sequencer.state.graphs.length && seq.open) drawGraphs(sequencer.state.graphs);
+    }) : null;
+    if (widthWatch) widthWatch.observe(root);
 
     var raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (fn) { return setTimeout(fn, 33); };
     function loop() {
       if (!alive) return;
-      if (dirty || trafficDirty) { dirty = false; try { render(); } catch (e) { if (typeof console !== 'undefined') console.error(e); } }
+      if (dirty || trafficDirty || plotDirty) { dirty = false; try { render(); } catch (e) { if (typeof console !== 'undefined') console.error(e); } }
       raf(loop);
     }
     loop();
@@ -570,9 +774,13 @@ var MS20UI = (function () {
     return {
       device: device,
       sequencer: sequencer,
+      sweeper: sweeper,
       unmount: function () {
         alive = false;
-        offState(); offTraffic(); offSequence();
+        offState(); offTraffic(); offSequence(); offSweep();
+        clearInterval(historyTimer);
+        if (widthWatch) widthWatch.disconnect();
+        MS20Plots.clear(ui.plot); MS20Plots.clear(ui.seqPlot);
         device.disconnect();
         root.textContent = '';
         root.classList.remove('ms20');

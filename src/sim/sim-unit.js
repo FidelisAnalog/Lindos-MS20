@@ -40,6 +40,9 @@ var MS20Sim = (function () {
     this.streamingAtOpen = !!options.streamingAtOpen;
     this.sequenceTimeScale = options.sequenceTimeScale === undefined ? 0.5 : options.sequenceTimeScale;
     this.identity = options.identity || '0000 MS20 SIM';
+    // For tests: a function of Hz giving dB to add to both inputs, to stand for something with a frequency
+    // response between the output and the input. The loopback lead is flat, so the default is nothing.
+    this.responseDb = typeof options.responseDb === 'function' ? options.responseDb : null;
     this.sent = [];                   // every command line received, as text, for tests
     this._open = false;
     this._line = [];
@@ -226,8 +229,9 @@ var MS20Sim = (function () {
     var u = this.u;
     if (this.mode === 'nosignal') return { left: -53 + noise(0.4), right: -53 + noise(0.4), present: false };
     var toneOn = !u.allMuted && u.freq !== 0;
-    var l = toneOn && u.levelL ? (u.levelL - 200) / 2 - 6.05 + noise(0.02) : -76.9 + noise(0.3);
-    var r = toneOn && u.levelR ? (u.levelR - 200) / 2 - 6.03 + noise(0.02) : -76.9 + noise(0.3);
+    var shape = toneOn && this.responseDb ? this.responseDb(hzForCode(u.freq)) : 0;
+    var l = toneOn && u.levelL ? (u.levelL - 200) / 2 - 6.05 + shape + noise(0.02) : -76.9 + noise(0.3);
+    var r = toneOn && u.levelR ? (u.levelR - 200) / 2 - 6.03 + shape + noise(0.02) : -76.9 + noise(0.3);
     return { left: l, right: r, present: toneOn && (u.levelL > 0 || u.levelR > 0) };
   };
 

@@ -10,7 +10,8 @@
  *
  * The files and their order come from src/files.json, which test/load.js reads too, so the tests run the same
  * sources that are built. The build joins files. It does not merge layers: each file keeps its own scope.
- * The same inputs give the same bytes. No dependencies: run it with `node build.js`.
+ * The same inputs give the same bytes. Nothing to install: run it with `node build.js`.
+ * The one third-party library, Plotly, is a file in vendor/ that is joined in like the sources (see files.json).
  */
 const fs = require('fs');
 const path = require('path');
@@ -27,6 +28,24 @@ const parts = [
   '(function (root) {',
   '"use strict";'
 ];
+// Third-party code that is built in. Each one is a UMD file: given a `module` it exports to that and also
+// sets a global on window. Here it runs inside a function with its own `module`, the export is kept under the
+// name in files.json, and the global is put back to whatever the page had, so a host page's copy is untouched.
+for (const lib of manifest.vendor || []) {
+  const code = fs.readFileSync(path.join(ROOT, lib.file), 'utf8').trimEnd();
+  const global = /window\.(\w+) = \1;\s*return \1;/.exec(code.slice(-300));
+  if (!global) throw new Error(lib.file + ' does not end the way a Plotly build does. Check how it exports before building it in.');
+  parts.push(
+    '', '// ======== vendor: ' + lib.file + ' ========',
+    'var ' + lib.name + ' = (function () {',
+    'var had = Object.prototype.hasOwnProperty.call(root, "' + global[1] + '"), before = root.' + global[1] + ';',
+    'var module = { exports: {} };',
+    code,
+    'if (had) root.' + global[1] + ' = before; else { try { delete root.' + global[1] + '; } catch (e) { root.' + global[1] + ' = undefined; } }',
+    'return module.exports;',
+    '})();'
+  );
+}
 for (const layer of manifest.layers) {
   for (const file of layer.files) {
     parts.push('', '// ======== ' + layer.layer + ': src/' + file + ' ========', read(...file.split('/')).trimEnd());
@@ -38,7 +57,7 @@ parts.push(
   '// who wants to drive the unit from the console or write a different screen.',
   'root.MS20 = {',
   '  mount: MS20UI.mount,',
-  '  Device: MS20Device, Sequences: MS20Sequences, Codec: MS20Codec, Tables: MS20Tables,',
+  '  Device: MS20Device, Sequences: MS20Sequences, Sweeps: MS20Sweeps, Codec: MS20Codec, Tables: MS20Tables,',
   '  WebSerial: MS20WebSerial, Sim: MS20Sim, LogPlayer: MS20LogPlayer',
   '};',
   '})(typeof window !== "undefined" ? window : this);',
@@ -48,7 +67,8 @@ const bundle = parts.join('\n');
 const css = read('ui', 'ms20.css');
 
 // A literal "</script" inside an inline script would end it early.
-const inlineJs = bundle.replace(/<\/script/gi, '<\\/script');
+// So would "<!--" followed by "<script": the built-in library is big enough to hold almost anything.
+const inlineJs = bundle.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 const standalone = read('standalone.html').replace('/*ms20:css*/', () => css).replace('/*ms20:js*/', () => inlineJs);
 
 const outputs = [

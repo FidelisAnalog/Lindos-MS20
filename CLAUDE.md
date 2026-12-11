@@ -1,6 +1,6 @@
 # Working on the MS20 control panel
 
-A browser app (Web Serial, plain JavaScript, no dependencies) that controls a Lindos MiniSonic MS20 audio analyser. Read `README.md` for what it does and how to build, open and test it.
+A browser app (Web Serial, plain JavaScript, one built-in charting library) that controls a Lindos MiniSonic MS20 audio analyser. Read `README.md` for what it does and how to build, open and test it.
 
 ## Standing rules
 
@@ -8,7 +8,7 @@ A browser app (Web Serial, plain JavaScript, no dependencies) that controls a Li
 2. **When something new is confirmed on the unit, update `ms20-protocol.md` first,** with a source tag, then the code. Remove the matching "unverified" wording from the code and the screen in the same change.
 3. **Never send anything firmware-related.** Firmware stays with Lindos's software.
 4. **`TR` and `RS` are never sent without an explicit confirmation step.** The Device layer refuses them without `confirmed: true`.
-5. **No dependencies. No framework. No network requests.**
+5. **No framework. No network requests. One dependency: Plotly,** as the file `vendor/plotly-basic.min.js`, joined in by the build. The owner asked for it. Only `src/ui/plots.js` uses it. Do not add another dependency, or load anything from a CDN, without being asked.
 6. **Never send a raw argument byte of 13.** It is the terminator. The Codec refuses it.
 
 ## The four layers
@@ -19,8 +19,8 @@ Dependencies point one way only: UI on Device, Device on Codec and Transport. No
 |---|---|---|---|
 | Transport | `src/transport/webserial.js` | The byte pipe: open, close, bytes in, bytes out, line signals | The MS20 |
 | Codec | `src/codec/tables.js`, `src/codec/codec.js` | Commands into bytes, bytes into frames and replies, the code tables | Ports, timing, the page |
-| Device | `src/device/device.js`, `src/device/sequences.js` | The MS20 as an object: connect, identify, keep-alive, command queue, stream, state | The page |
-| UI | `src/ui/ui.js`, `src/ui/ms20.css` | What is on screen | Bytes and ports |
+| Device | `src/device/device.js`, `src/device/sequences.js`, `src/device/sweeps.js` | The MS20 as an object: connect, identify, keep-alive, command queue, stream, state | The page |
+| UI | `src/ui/ui.js`, `src/ui/plots.js`, `src/ui/ms20.css` | What is on screen | Bytes and ports |
 
 Rules that the tests enforce or that must be kept by hand:
 
@@ -68,6 +68,8 @@ Things to change in one place if the unit proves them wrong:
 - Phase scale: `decodeFrame` in `codec.js`.
 - Timing: `TIMING` in `device.js`.
 - How numbers are sent in `SQn` and `S?n`: `SETTINGS.numberEncoding` in `sequences.js`, also a choice on screen.
+- How long a sweep waits at each step, and how many frames it averages: `SETTINGS` in `sweeps.js`. All guesses.
+- How sequence sweep samples are placed on the frequency axis: `drawGraphs` in `ui.js`. Even log spacing is assumed.
 
 ## What is confirmed and what is not
 
@@ -82,6 +84,7 @@ Not confirmed:
 - Frequency codes marked "not tested" in the reference, level codes above 220, range codes that are not multiples of 10.
 - Special waveform codes.
 - `TR` and `RS`.
+- **The app-driven sweeps as sweeps.** `src/device/sweeps.js` says at the top which parts are not from a unit: the settle times, sweeping frequency in Crosstalk, and going from Level to Distortion at each level. Distortion is only swept against level because the manual says the unit measures it at 1 kHz.
 - **Everything about sequences.** `src/device/sequences.js` says at the top what is not known and how it copes. The simulated unit's sequence behaviour is invented to follow the documents; do not treat it as evidence.
 
 `BUILD-NOTES.md` lists what turned out ambiguous in the reference.

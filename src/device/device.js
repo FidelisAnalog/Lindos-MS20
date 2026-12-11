@@ -738,7 +738,9 @@ var MS20Device = (function () {
    *   link.send(command, options)   queue a Codec command; resolves like any command
    *   link.stopStream()             D0, so that a long reply is not mixed with frames
    *   link.sleep(ms)
-   * When work finishes or throws, the stream is started again if it was wanted.
+   *   link.setFunction(n, option)   FN, remembered like setFunction() so the option shown stays right
+   *   link.restoreGenerator()       put the generator back to the settings last made through the intent calls
+   * When work finishes or throws, the stream is started again if it was wanted and has stopped.
    */
   Device.prototype.runExclusive = async function (name, work) {
     this._live();
@@ -749,14 +751,18 @@ var MS20Device = (function () {
     var link = {
       send: function (cmd, options) { return self._send(cmd, options); },
       stopStream: function () { return self._send(C.commands.singleFrame(0), { timeoutMs: 300 }); },
-      sleep: sleep
+      sleep: sleep,
+      setFunction: function (n, option) { self._sentOption[n] = option; return self._send(C.commands.setFunction(n, option)); },
+      restoreGenerator: function () { return self._applyIntent(); }
     };
     try {
       return await work(link);
     } finally {
       this._exclusive = null;
       this.state.busy = null;
-      if (this.transport && this.state.stream.wanted) {
+      // Only if it has stopped: a sweep never stops it, a sequence's queries do. If this guesses wrong the
+      // watchdog starts it within a second.
+      if (this.transport && this.state.stream.wanted && Date.now() - this._lastFrameAt > 300) {
         try { await this._send(C.commands.startStream()); } catch (e) { /* the watchdog tries again */ }
       }
       this._changed();

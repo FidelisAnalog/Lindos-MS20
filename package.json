@@ -1,7 +1,7 @@
 {
   "name": "lindos-ms20",
   "private": true,
-  "description": "Browser control panel for the Lindos MiniSonic MS20 over Web Serial. No dependencies.",
+  "description": "Browser control panel for the Lindos MiniSonic MS20 over Web Serial. Nothing to install; Plotly is built in from vendor/.",
   "scripts": {
     "build": "node build.js",
     "test": "node --test test/*.test.js"
