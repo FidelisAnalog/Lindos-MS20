@@ -75,14 +75,27 @@
 .ms20 .ms20-chip.ms20-bad { border-color: var(--ms20-bad); color: var(--ms20-bad); }
 
 /* readings */
-.ms20 .ms20-meter { display: grid; grid-template-columns: 18px 1fr 96px; gap: 8px; align-items: center; margin-top: 6px; }
+/* A meter row is name, bar, value. The value cell is 14ch of its own monospace font, which is the longest
+   reading there is ("-100.00 dB rel"), so every row and the scale under them share the same columns. */
+.ms20 .ms20-meter { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; margin-top: 6px; }
 .ms20 .ms20-meter-name { font-weight: 700; color: var(--ms20-dim); }
 .ms20 .ms20-track { position: relative; height: 16px; border-radius: 4px; background: var(--ms20-bg); border: 1px solid var(--ms20-line); overflow: hidden; }
 .ms20 .ms20-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2f8f55, #5fd17f 70%, #f2c14e 90%, #ff7b6b); }
 .ms20 .ms20-meter.ms20-void .ms20-fill { background: var(--ms20-line); }
-.ms20 .ms20-value { font: 600 18px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: right; white-space: nowrap; }
+.ms20 .ms20-value { font: 600 18px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; width: 14ch; text-align: right; white-space: nowrap; }
 .ms20 .ms20-meter.ms20-void .ms20-value, .ms20 .ms20-readout.ms20-void .ms20-big { color: var(--ms20-dim); }
-.ms20 .ms20-scale { display: flex; justify-content: space-between; margin: 2px 104px 0 26px; font-size: 11px; color: var(--ms20-dim); }
+.ms20 .ms20-value.ms20-words .ms20-value-text { font: 400 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.ms20 .ms20-meter.ms20-scale { margin-top: 2px; align-items: start; }
+.ms20 .ms20-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--ms20-dim); white-space: nowrap; }
+@container (max-width: 420px) {
+  /* too narrow for a bar beside the value: the value goes on the name's line and the bar gets the full width */
+  .ms20 .ms20-meter { grid-template-columns: 18px minmax(0, 1fr); row-gap: 3px; }
+  .ms20 .ms20-meter .ms20-track, .ms20 .ms20-meter .ms20-ticks { grid-column: 1 / -1; grid-row: 2; }
+  .ms20 .ms20-meter .ms20-value { width: auto; }
+  .ms20 .ms20-meter.ms20-scale { row-gap: 0; }
+  .ms20 .ms20-meter.ms20-scale .ms20-meter-name, .ms20 .ms20-meter.ms20-scale .ms20-value { display: none; }
+  .ms20 .ms20-meter.ms20-scale .ms20-ticks { grid-row: 1; }
+}
 .ms20 .ms20-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
 .ms20 .ms20-readout { display: block; background: var(--ms20-bg); border: 1px solid var(--ms20-line); border-radius: 6px; padding: 6px 8px; }
 .ms20 .ms20-small { display: block; font-size: 11px; color: var(--ms20-dim); }
@@ -2446,16 +2459,22 @@ var MS20UI = (function () {
     // ================= readings =================
     var readings = panel('Readings', true);
     function meter(name) {
-      var m = { box: el('div', 'meter'), fill: el('div', 'fill'), value: el('div', 'value', '--') };
+      // The value cell keeps one width (set in ms20.css for the longest reading) whatever text is in it, so
+      // the two bars stay the same length and the numbers do not shift as they change.
+      var m = { box: el('div', 'meter'), fill: el('div', 'fill'), cell: el('div', 'value'), value: el('span', 'value-text', '--') };
       var track = el('div', 'track');
       add(track, m.fill);
-      add(m.box, el('span', 'meter-name', name), track, m.value);
+      add(m.cell, m.value);
+      add(m.box, el('span', 'meter-name', name), track, m.cell);
       return m;
     }
     ui.left = meter('L'); ui.right = meter('R');
-    ui.scale = el('div', 'scale');
+    // The scale is laid out on the same three columns as a meter row, so it always lines up under the bars.
+    ui.scale = el('div', 'meter scale');
+    var ticks = el('div', 'ticks');
     ui.scaleLow = el('span'); ui.scaleMid = el('span'); ui.scaleHigh = el('span');
-    add(ui.scale, ui.scaleLow, ui.scaleMid, ui.scaleHigh);
+    add(ticks, ui.scaleLow, ui.scaleMid, ui.scaleHigh);
+    add(ui.scale, el('span', 'meter-name'), ticks, el('div', 'value'));
     function readout(label) {
       var r = { box: el('div', 'readout'), label: el('span', 'small', label), value: el('span', 'big', '--'), sub: el('span', 'small', '') };
       add(r.box, r.label, r.value, r.sub);
@@ -2711,6 +2730,7 @@ var MS20UI = (function () {
         if (r.settling && has) return;                      // hold what is shown until the range has settled
         var frac = has && valid ? Math.max(0, Math.min(1, (value - bottom) / (top - bottom))) : 0;
         meterUi.fill.style.width = (frac * 100).toFixed(1) + '%';
+        setClass(meterUi.cell, 'words', has && !valid);
         if (numbers || !has) setText(meterUi.value, has ? (valid ? fmtDb(value) + (r.relative ? ' dB rel' : ' dB') : 'not valid') : '--');
       }
       showMeter(ui.left, r.left, r.leftValid);

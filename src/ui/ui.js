@@ -137,16 +137,22 @@ var MS20UI = (function () {
     // ================= readings =================
     var readings = panel('Readings', true);
     function meter(name) {
-      var m = { box: el('div', 'meter'), fill: el('div', 'fill'), value: el('div', 'value', '--') };
+      // The value cell keeps one width (set in ms20.css for the longest reading) whatever text is in it, so
+      // the two bars stay the same length and the numbers do not shift as they change.
+      var m = { box: el('div', 'meter'), fill: el('div', 'fill'), cell: el('div', 'value'), value: el('span', 'value-text', '--') };
       var track = el('div', 'track');
       add(track, m.fill);
-      add(m.box, el('span', 'meter-name', name), track, m.value);
+      add(m.cell, m.value);
+      add(m.box, el('span', 'meter-name', name), track, m.cell);
       return m;
     }
     ui.left = meter('L'); ui.right = meter('R');
-    ui.scale = el('div', 'scale');
+    // The scale is laid out on the same three columns as a meter row, so it always lines up under the bars.
+    ui.scale = el('div', 'meter scale');
+    var ticks = el('div', 'ticks');
     ui.scaleLow = el('span'); ui.scaleMid = el('span'); ui.scaleHigh = el('span');
-    add(ui.scale, ui.scaleLow, ui.scaleMid, ui.scaleHigh);
+    add(ticks, ui.scaleLow, ui.scaleMid, ui.scaleHigh);
+    add(ui.scale, el('span', 'meter-name'), ticks, el('div', 'value'));
     function readout(label) {
       var r = { box: el('div', 'readout'), label: el('span', 'small', label), value: el('span', 'big', '--'), sub: el('span', 'small', '') };
       add(r.box, r.label, r.value, r.sub);
@@ -402,6 +408,7 @@ var MS20UI = (function () {
         if (r.settling && has) return;                      // hold what is shown until the range has settled
         var frac = has && valid ? Math.max(0, Math.min(1, (value - bottom) / (top - bottom))) : 0;
         meterUi.fill.style.width = (frac * 100).toFixed(1) + '%';
+        setClass(meterUi.cell, 'words', has && !valid);
         if (numbers || !has) setText(meterUi.value, has ? (valid ? fmtDb(value) + (r.relative ? ' dB rel' : ' dB') : 'not valid') : '--');
       }
       showMeter(ui.left, r.left, r.leftValid);

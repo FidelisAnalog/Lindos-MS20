@@ -64,14 +64,27 @@
 .ms20 .ms20-chip.ms20-bad { border-color: var(--ms20-bad); color: var(--ms20-bad); }
 
 /* readings */
-.ms20 .ms20-meter { display: grid; grid-template-columns: 18px 1fr 96px; gap: 8px; align-items: center; margin-top: 6px; }
+/* A meter row is name, bar, value. The value cell is 14ch of its own monospace font, which is the longest
+   reading there is ("-100.00 dB rel"), so every row and the scale under them share the same columns. */
+.ms20 .ms20-meter { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; margin-top: 6px; }
 .ms20 .ms20-meter-name { font-weight: 700; color: var(--ms20-dim); }
 .ms20 .ms20-track { position: relative; height: 16px; border-radius: 4px; background: var(--ms20-bg); border: 1px solid var(--ms20-line); overflow: hidden; }
 .ms20 .ms20-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2f8f55, #5fd17f 70%, #f2c14e 90%, #ff7b6b); }
 .ms20 .ms20-meter.ms20-void .ms20-fill { background: var(--ms20-line); }
-.ms20 .ms20-value { font: 600 18px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: right; white-space: nowrap; }
+.ms20 .ms20-value { font: 600 18px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; width: 14ch; text-align: right; white-space: nowrap; }
 .ms20 .ms20-meter.ms20-void .ms20-value, .ms20 .ms20-readout.ms20-void .ms20-big { color: var(--ms20-dim); }
-.ms20 .ms20-scale { display: flex; justify-content: space-between; margin: 2px 104px 0 26px; font-size: 11px; color: var(--ms20-dim); }
+.ms20 .ms20-value.ms20-words .ms20-value-text { font: 400 13px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.ms20 .ms20-meter.ms20-scale { margin-top: 2px; align-items: start; }
+.ms20 .ms20-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--ms20-dim); white-space: nowrap; }
+@container (max-width: 420px) {
+  /* too narrow for a bar beside the value: the value goes on the name's line and the bar gets the full width */
+  .ms20 .ms20-meter { grid-template-columns: 18px minmax(0, 1fr); row-gap: 3px; }
+  .ms20 .ms20-meter .ms20-track, .ms20 .ms20-meter .ms20-ticks { grid-column: 1 / -1; grid-row: 2; }
+  .ms20 .ms20-meter .ms20-value { width: auto; }
+  .ms20 .ms20-meter.ms20-scale { row-gap: 0; }
+  .ms20 .ms20-meter.ms20-scale .ms20-meter-name, .ms20 .ms20-meter.ms20-scale .ms20-value { display: none; }
+  .ms20 .ms20-meter.ms20-scale .ms20-ticks { grid-row: 1; }
+}
 .ms20 .ms20-readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }
 .ms20 .ms20-readout { display: block; background: var(--ms20-bg); border: 1px solid var(--ms20-line); border-radius: 6px; padding: 6px 8px; }
 .ms20 .ms20-small { display: block; font-size: 11px; color: var(--ms20-dim); }
