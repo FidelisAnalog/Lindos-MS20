@@ -1,0 +1,32 @@
+name: Publish to site
+
+# On every push to main: run the tests, build, and open (or update) one pull
+# request in the site repo with the built script and stylesheet. If the site
+# already has this exact build, nothing happens. The site's page that loads
+# these two files lives in the site repo and is not touched from here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    uses: FidelisAnalog/tool-publish/.github/workflows/publish.yml@v1
+    with:
+      tool: ms20
+      target_repo: FidelisAnalog/Documentation
+      app_client_id: ${{ vars.PUBLISH_APP_CLIENT_ID }}
+      runtime: node
+      build: |
+        node --test test/*.test.js
+        node build.js
+      files: |
+        dist/embed/ms20.js => assets/tools/ms20.js
+        dist/embed/ms20.css => assets/tools/ms20.css
+      merge: manual
+    secrets:
+      app_private_key: ${{ secrets.PUBLISH_APP_PRIVATE_KEY }}
